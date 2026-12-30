@@ -163,6 +163,8 @@ function renderRuns(data) {
   });
   while (box.options.length > list.length) box.lastChild.remove();
   if (document.activeElement !== box) box.value = run;
+  // The same run as on the page: nothing chosen stands for the newest one.
+  $('csv').href = `/api/learned.csv?run=${run || runs.at(-1)?.id || 'all'}`;
   $('scope').textContent = run === 'all' || runs.length < 2 ? 'Learned, all runs' : 'Learned in this run';
 }
 $('run').onchange = () => { run = $('run').value; refresh(); };

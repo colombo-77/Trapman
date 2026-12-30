@@ -168,6 +168,8 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
   something along. Likeness never combines: "behaves like" compares tools, techniques and guesses.
 - **Learned over time.** Which hunt keeps visitors busy, techniques tried, which bait gets used and how fast, and what visitors look for
   that the maze lacks. Rebuilt from the log at each start; as JSON on `http://localhost:9091/api/learned`.
+  "Save as CSV" gives techniques, traces and paths as a table for other defenders. The name of your trap is left out,
+  but it holds what visitors sent, addresses included: read it before you pass it on.
   By default the maze does not change itself: new bait is your decision.
 
 ## Following the visitors
@@ -501,7 +503,7 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
   model and an expensive one.
 - **Two runs side by side.** Did the last change keep them longer, or did it scare them off?
 - **Many traps, one dashboard.** Read the logs of several servers and spot the same operator at more than one.
-- **Share what you learn.** Export techniques and traces as a file, for example STIX or CSV, for other defenders.
+- **Share what you learn.** Techniques and traces can be saved as CSV. Other defenders may prefer STIX.
 
 **Cat and mouse**
 

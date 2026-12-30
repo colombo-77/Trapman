@@ -103,6 +103,17 @@ export class Knowledge {
   used(source, wait) { const b = this.leak(source); b.used++; if (b.times.length < MAX_TIMES) b.times.push(wait); }
 }
 
+// What was learned as a table, one line for each finding. Much of it was sent by
+// visitors, and a spreadsheet would run a text that begins like a formula: such a
+// text gets an apostrophe. The name of the trap itself is left out.
+export function learnedCsv(report, domain = '') {
+  const cell = (v) => { const s = String(v ?? '').replaceAll(domain || '\0', 'trap.invalid').replace(/^(?=\s*[=+\-@])|^(?=[\t\r])/, "'"); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+  const day = (ts) => (ts === undefined ? '' : new Date(ts).toISOString());
+  const row = (what) => (x) => [what, x.kind ?? x.tier ?? '', x.name, x.sessions, x.count, day(x.first), day(x.last)];
+  const rows = [...report.techniques.map(row('technique')), ...report.traces.map(row('trace')), ...report.wanted.map(row('looked for')), ...report.tools.map(row('client')), ...report.flaws.filter((f) => f.count).map(row('weakness'))];
+  return [['what', 'kind', 'value', 'sessions', 'times', 'first_seen', 'last_seen'], ...rows].map((r) => `${r.map(cell).join(',')}\r\n`).join('');
+}
+
 // Sessions are compared by what they brought along (tools, techniques, guessed
 // paths). Pages of the maze itself do not count: it leads everybody there.
 export function similar(s, others) {
