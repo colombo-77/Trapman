@@ -120,6 +120,8 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     try { url = new URL(req.url.startsWith('/') ? `http://x${req.url}` : req.url); } catch { url = new URL('http://x/'); }
     let path = url.pathname;
     try { path = decodeURIComponent(path); } catch { /* keep the raw form */ }
+    // This names where it wants to go, and no page.
+    if (req.method === 'CONNECT') path = req.url;
     const reveals = [], leaks = [];
     let issuer = null, said = null, fresh = null, puzzle = null, stray = [], page = false, blocked = false, out;
 
@@ -140,6 +142,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     // Since HTTP/1.1 a request has to name its host, or the web server turns it away.
     else if (req.headers.host === undefined && req.httpVersion === '1.1') out = server(400, { type: 'text/plain', body: 'Bad request\n', headers: { Connection: 'close' } });
     else if (tooBig) out = server(413, { type: 'text/plain', body: 'Payload too large\n' });
+    else if (req.method === 'CONNECT') { out = server(405, { type: 'text/plain', body: 'Not allowed\n' }); techniques = ['Open proxy probing']; }
     else if (robots) out = { status: 200, type: 'text/plain', body: robots };
     else if (!host) out = server(404, { type: 'text/plain', body: `No service for this name. Reference ${requestId}\n` });
     else if (CRAWLERS.test(req.headers['user-agent'] || '')) out = server(404, { type: 'text/plain', body: 'Not found\n' });
@@ -260,6 +263,16 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   });
   // The same goes for an expectation it does not know. The web server takes no notice of it.
   server.on('checkExpectation', (req, res) => server.emit('request', req, res));
+  // CONNECT asks for a way through to somebody else. Node hangs up on it without a word and
+  // without a trace, and many scanners look for open proxies that way.
+  server.on('connect', (req, socket) => {
+    const res = new http.ServerResponse(req);
+    socket.on('error', () => {}).setTimeout(10000, () => socket.destroy());
+    res.shouldKeepAlive = false;
+    res.assignSocket(socket);
+    res.on('finish', () => { res.detachSocket(socket); socket.destroySoon(); });
+    server.emit('request', req, res);
+  });
   server.maxConnections = cfg.maxActive * 8; // one that is turned away needs little
   server.on('connection', (socket) => { socket.trapConn = `${Date.now().toString(36)}-${++connections}`; });
   // Not HTTP at all, or broken on purpose: worth keeping, as it names the scanner.
