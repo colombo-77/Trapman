@@ -529,6 +529,17 @@ export class Telemetry {
       pauses: [...this.pauses].reverse(), whole: this.all.reach(), ...stats.overview(),
     };
   }
+  // All runs, one line each: did the last change keep visitors longer, or did it scare them off?
+  // How long somebody stayed is told for each address, and for those with a single request it
+  // cannot be known. The middle one counts, as one busy visitor would lift an average.
+  compare() {
+    const middle = (list) => (list.length ? list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)] : null);
+    return this.runs.map(({ id, name, from, stats }, i) => {
+      const { totals } = stats.overview(), all = [...stats.sessions.values()];
+      const { operators, hooked, depth, hosts, requests, tokens, blocked } = totals;
+      return { id, name, from: from || (all.length ? Math.min(...all.map((s) => s.first)) : null), to: this.runs[i + 1]?.from ?? null, operators, hooked, depth, hosts, requests, tokens, blocked, single: all.filter((s) => s.requests < 2).length, addresses: all.length, stay: middle(all.filter((s) => s.requests > 1).map((s) => s.busy)) };
+    });
+  }
   map(sid, run = 'all') { return this.view(run)?.map(sid) ?? null; }
   detail(sid, run = 'all') { return this.view(run)?.detail(sid) ?? null; }
 }

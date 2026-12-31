@@ -55,6 +55,7 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (path === '/client.js') return send(200, 'text/javascript; charset=utf-8', js);
     if (path === '/map.js') return send(200, 'text/javascript; charset=utf-8', mapJs);
     if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, adapt: { ...adapt?.state(), firewall } }); }
+    if (path === '/api/compare') return json(telemetry.compare());
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     const net = /^\/api\/map\/([0-9a-f]{8})$/.exec(path);
     if (net) { const map = telemetry.map(net[1], run); return json(map && { domain, ...map }); }
