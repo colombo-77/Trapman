@@ -2,6 +2,15 @@ import { FLAWS, TIERS } from './flaws.js';
 import { PUZZLES, puzzleSource } from './puzzles.js';
 import { unescaped } from './traces.js';
 
+// Tools that call out or pause, a full path, a line of its own, $IFS for a space. Names that
+// also stand in user agents, such as "; python 3", need an option behind them.
+const COMMAND = new RegExp([
+  /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/.source,
+  '(?:[;|`]|&&?|\\$\\()\\s{0,9}(?:nslookup|dig|busybox|powershell(?:\\.exe)?|cmd(?:\\.exe)?\\s{1,9}/c|chmod\\s{1,9}[+0-7]\\w{0,5}|sleep\\s{1,9}\\d{1,5}|(?:python|perl|php|ruby)[\\d.]{0,5}\\s{1,9}-[cer])(?![\\w=])',
+  '(?:[;|`&]|\\$\\()\\s{0,9}/(?:usr/)?bin/[a-z]', '&\\s{0,9}(?:whoami|nslookup|ping\\s{1,9}-[cn])\\b(?!=)', '\\$\\((?:ls|uname|ping|bash|sh|nc)\\b',
+  '[\\r\\n]\\s{0,9}(?:(?:id|whoami)\\s{0,9}[\\r\\n&;|]|cat\\s{1,9}/\\w)', '\\$(?:IFS\\b|\\{IFS\\})',
+].join('|'), 'i');
+
 // What the trap learns over time: which techniques visitors try, which bait
 // works, and what they look for that the maze does not have. It is computed
 // from the event log, so it survives a restart.
@@ -12,7 +21,7 @@ const LOOKUP = /\$\{(?:(?:jndi|lower|upper|env):|::-)/i;
 const TECHNIQUES = [
   ['SQL injection', /('|"|\b\d+)\s*(or|and)\s+['"\d(]|union\s+(all\s+)?select|(sleep|benchmark|pg_sleep|waitfor delay)\s*[( ]|'\s*(--|;|#)|information_schema/i],
   ['Path traversal', /\.\.[/\\]|\/etc\/(passwd|shadow|hosts)|c:\\windows|php:\/\/filter/i],
-  ['Command injection', /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/i],
+  ['Command injection', COMMAND],
   ['Cross-site scripting', /<script|<svg|<img[^>]{1,200}?\bon\w{1,20}=|javascript:|onerror\s*=/i],
   ['Template injection', /\{\{[^{}\n]{0,80}[*.(][^{}\n]{0,80}\}\}|\$\{\s{0,9}\d{1,9}\s{0,9}\*\s{0,9}\d|<%=|#\{[^{}\n]{0,200}\}/i],
   ['Log4Shell', LOOKUP],
