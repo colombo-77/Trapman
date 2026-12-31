@@ -128,14 +128,23 @@ export class Knowledge {
   used(source, wait) { const b = this.leak(source); b.used++; if (b.times.length < MAX_TIMES) b.times.push(wait); }
 }
 
-// What was learned as a table, one line for each finding. Much of it was sent by
-// visitors, and a spreadsheet would run a text that begins like a formula: such a
-// text gets an apostrophe. The name of the trap itself is left out.
-export function learnedCsv(report, domain = '') {
-  const cell = (v) => { const s = String(v ?? '').replaceAll(domain || '\0', 'trap.invalid').replace(/^(?=\s*[=+\-@])|^(?=[\t\r])/, "'"); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
-  const day = (ts) => (ts === undefined ? '' : new Date(ts).toISOString());
+// What was learned as a table, one line for each finding. Much of it was sent by visitors,
+// and it is made to be passed on. So the name of the trap is taken out in any spelling: the
+// domain, its first part, the company, and all of them with N for digits, as in the paths.
+// A spreadsheet would run a cell that begins like a formula: such a text gets an apostrophe,
+// and it loses its semicolons, where some of them begin another cell.
+export function learnedCsv(report, { domain = '', company = '' } = {}) {
+  const plain = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), first = domain.split('.')[0];
+  const names = [domain, first, ...(company ? [company.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(plain).join('[^\\p{L}\\p{N}]*')] : [])].filter(Boolean).map((s, i) => (i < 2 ? plain(s) : s));
+  // A digit may have become an N, and several of them one. A short name counts only where it stands alone.
+  const own = names.length ? new RegExp(names.map((s) => s.replace(/\d+/g, '(?:$&|N)')).map((s, i) => (i === 1 && first.length < 4 ? `(?<![\\p{L}\\p{N}])${s}(?![\\p{L}\\p{N}])` : s)).join('|'), 'giu') : null;
+  const cell = (v) => { let s = String(v ?? ''); if (own) s = s.replace(own, 'trap'); s = s.replace(/;/g, ',').replace(/[\t\r\n]+/g, ' ').replace(/^(?=\s*[=+\-@＝＋－＠])/, "'"); return /[",]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+  // Only the day: nobody shall find their own visit in it.
+  const day = (ts) => (ts === undefined ? '' : new Date(ts).toISOString().slice(0, 10));
   const row = (what) => (x) => [what, x.kind ?? x.tier ?? '', x.name, x.sessions, x.count, day(x.first), day(x.last)];
-  const rows = [...report.techniques.map(row('technique')), ...report.traces.map(row('trace')), ...report.wanted.map(row('looked for')), ...report.tools.map(row('client')), ...report.flaws.filter((f) => f.count).map(row('weakness'))];
+  // A name that is no part of the domain, yet brought somebody here, is one of this server.
+  const guessed = ({ name }) => !name.startsWith('host ') || (!!domain && name.endsWith(`.${domain}`));
+  const rows = [...report.techniques.map(row('technique')), ...report.traces.map(row('trace')), ...report.wanted.filter(guessed).map(row('looked for')), ...report.tools.map(row('client')), ...report.flaws.filter((f) => f.count).map(row('weakness'))];
   return [['what', 'kind', 'value', 'sessions', 'times', 'first_seen', 'last_seen'], ...rows].map((r) => `${r.map(cell).join(',')}\r\n`).join('');
 }
 

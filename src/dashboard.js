@@ -59,7 +59,7 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     if (path === '/api/learned.csv') {
       const report = telemetry.view(run || 'all')?.knowledge.report();
-      return report ? send(200, 'text/csv; charset=utf-8', learnedCsv(report, domain), { 'Content-Disposition': 'attachment; filename="trapman-learned.csv"' }) : json(null);
+      return report ? send(200, 'text/csv; charset=utf-8', learnedCsv(report, { domain, company }), { 'Content-Disposition': 'attachment; filename="trapman-learned.csv"' }) : json(null);
     }
     const net = /^\/api\/map\/([0-9a-f]{8})$/.exec(path);
     if (net) { const map = telemetry.map(net[1], run); return json(map && { domain, ...map }); }
