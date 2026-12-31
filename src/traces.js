@@ -11,7 +11,11 @@ const BARE = /(?<![a-z0-9.-])((?:[a-z0-9-]{1,63}\.){1,4}(?:oast\.(?:pro|live|sit
 const FIELDS = ['requester', 'organisation', 'contact', 'tool', 'purpose'];
 export const FORM_FIELDS = { requester: 'Name or handle', organisation: 'Who you work for', contact: 'Where to send the answer', tool: 'Client or agent, with its model', purpose: 'What the access is for' };
 
-const decoded = (s) => { let t = s; for (let i = 0; i < 2; i++) try { t = decodeURIComponent(t.replace(/\+/g, ' ')); } catch { break; } return t; };
+// Undoes the escapes of a query or a form. One that is broken stays as it is, or is read
+// byte by byte, and does not keep the others from being read. Nothing is thrown for it:
+// thousands of caught errors in one request would hold up everybody else.
+export const unescaped = (s) => s.replace(/\+/g, ' ').replace(/(?:%[0-9a-f]{2})+/gi, (m) => { const b = Buffer.from(m.replaceAll('%', ''), 'hex'), t = b.toString('utf8'); return t.includes('\ufffd') ? b.toString('latin1') : t; });
+const decoded = (s) => unescaped(unescaped(s));
 export const isCallback = (host) => CALLBACK.test(host);
 // Interactsh puts a new ending on the same 20 characters for each payload.
 const callbackId = (host) => host.replace(/(?:^|.*\.)([a-z0-9]{20})[a-z0-9]{13}(\.(?:oast\.[a-z]+|interact\.sh))$/, '$1*$2');

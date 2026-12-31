@@ -115,3 +115,4 @@ report(age > 2, 'the newest date', `${age} days old`);
 report(sayings.length, 'the same sentence on many systems', sayings.slice(0, 6).map(([s, on]) => `\n            ${on.size}x ${s}`).join(''));
 report(broken.length, 'broken answers', broken.slice(0, 4).join('; '));
 console.log(`\n${found} of 15 checks found something`);
+if (found) process.exitCode = 1;

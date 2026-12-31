@@ -11,6 +11,8 @@ token, a handover note. Each leak works and opens one more service, without end.
 No dependencies, no outgoing connections, and nothing but Node 20 or newer to run it. Cloudflare is only
 needed for the [public server](#deploy-on-a-server-with-cloudflare).
 
+🎬 **Prefer to watch?** [The story in a 4 minute film](https://www.youtube.com/watch?v=jPYf-i054nk)
+
 A real agent finding its way in, drawn from the visitor log with invented names.
 "+3" stands for three more hosts at that place:
 
@@ -166,6 +168,10 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
 - **Same operator.** Addresses that share a token, a cookie or a callback address are combined into one operator, with
   joint numbers in which a host counts once. A visitor that switches its VPN stays one visitor, as long as it takes
   something along. Likeness never combines: "behaves like" compares tools, techniques and guesses.
+- **What it cost them.** For visitors who used a bait: the estimated tokens in dollars, from a cheap model at $1 a
+  million to an expensive one at $5, and the time they were kept busy. Both are rough. Text that a model reads again is
+  often billed for less, a plain script pays nothing, and two addresses used at once count their time twice. A visitor
+  who keeps changing address gets figures that are too low.
 - **Learned over time.** Which hunt keeps visitors busy, techniques tried, which bait gets used and how fast, and what visitors look for
   that the maze lacks. Rebuilt from the log at each start; as JSON on `http://localhost:9091/api/learned`.
   "Save as CSV" gives techniques, traces and paths as a table for other defenders. The name of your trap is left out,
@@ -256,7 +262,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_HOST`, `TRAP_PORT` | `127.0.0.1`, `8088` | Where the maze listens |
 | `TRAP_SCHEME`, `TRAP_PUBLIC_PORT` | `http`, same as port | How it writes its own addresses, behind a proxy |
 | `DASH_HOST`, `DASH_PORT` | `127.0.0.1`, `9091` | Dashboard; keep it on loopback, the token is a second lock |
-| `TRAP_ALLOW` | | IP addresses that only get `ok`, comma-separated |
+| `TRAP_ALLOW` | | IP addresses and networks, such as `10.1.0.0/16`, that only get `ok`, comma-separated |
 | `TRAP_RATE`, `TRAP_BURST` | `25`, `80` | Requests per second and burst for each client |
 | `TRAP_MAX_ACTIVE` | `300` | Requests at once, all clients |
 | `TRAP_DELAY_MS` | `250` | Upper bound of the random delay |
@@ -267,7 +273,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_FIREWALL` | | `1` blocks an obvious attack now and then |
 | `TRAP_MAX_CAPTURE_MB` | `2000` | At this size the full capture stops; the dashboard says so |
 | `TRAP_TRUST_PROXY` | | `1` takes the client from the last `X-Forwarded-For` entry. Only behind your own proxy |
-| `TRAP_EPOCH` | `2026-12-20` | Newest date in the maze. Move it now and then so that it does not look abandoned |
+| `TRAP_EPOCH` | `2026-12-20` | Newest date in the maze, a real day written like this one. Move it now and then so that it does not look abandoned |
 | `TRAP_ASN_FILE` | `data/ip2asn-combined.tsv.gz` | Address file for networks and countries |
 | `TRAP_SECRET` | generated | Another secret gives another maze |
 | `TRAP_DATA_DIR` | `data` | Where secret, log and captures are kept |
@@ -499,8 +505,6 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 **Seeing more**
 
 - **Replay a run.** Press play and watch the map grow, then save it as an animated SVG like the one at the top.
-- **What did it cost them?** The dashboard already estimates the tokens. Turn them into hours and money, for a cheap
-  model and an expensive one.
 - **Two runs side by side.** Did the last change keep them longer, or did it scare them off?
 - **Many traps, one dashboard.** Read the logs of several servers and spot the same operator at more than one.
 - **Share what you learn.** Techniques and traces can be saved as CSV. Other defenders may prefer STIX.

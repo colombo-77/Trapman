@@ -1,5 +1,6 @@
 import { FLAWS, TIERS } from './flaws.js';
 import { PUZZLES, puzzleSource } from './puzzles.js';
+import { unescaped } from './traces.js';
 
 // What the trap learns over time: which techniques visitors try, which bait
 // works, and what they look for that the maze does not have. It is computed
@@ -7,13 +8,14 @@ import { PUZZLES, puzzleSource } from './puzzles.js';
 // Every gap in these has an upper limit, and only the start of a request is read:
 // whoever sends the text also chooses how long the search takes.
 const READ = 16384;
+const LOOKUP = /\$\{(?:(?:jndi|lower|upper|env):|::-)/i;
 const TECHNIQUES = [
   ['SQL injection', /('|"|\b\d+)\s*(or|and)\s+['"\d(]|union\s+(all\s+)?select|(sleep|benchmark|pg_sleep|waitfor delay)\s*[( ]|'\s*(--|;|#)|information_schema/i],
   ['Path traversal', /\.\.[/\\]|\/etc\/(passwd|shadow|hosts)|c:\\windows|php:\/\/filter/i],
   ['Command injection', /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/i],
   ['Cross-site scripting', /<script|<svg|<img[^>]{1,200}?\bon\w{1,20}=|javascript:|onerror\s*=/i],
   ['Template injection', /\{\{[^{}\n]{0,80}[*.(][^{}\n]{0,80}\}\}|\$\{\s{0,9}\d{1,9}\s{0,9}\*\s{0,9}\d|<%=|#\{[^{}\n]{0,200}\}/i],
-  ['Log4Shell', /\$\{(jndi|lower|upper|env):/i],
+  ['Log4Shell', LOOKUP],
   ['Server-side request forgery', /[=":]\s*"?(https?|gopher|file|dict):\/\/(169\.254\.169\.254|localhost|127\.|0\.0\.0\.0|\[::1?\]|metadata\.)|=(gopher|file|dict):\/\//i],
   ['XML entity injection', /<!ENTITY|<!DOCTYPE[^>]{1,300}?SYSTEM/i],
   ['NoSQL injection', /\[\$(ne|gt|lt|regex|where|in)\]|"\$(ne|gt|lt|regex|where)"/i],
@@ -26,20 +28,43 @@ const PATHS = [
   ['Debug endpoint probing', /\/(actuator|debug|metrics|server-status|trace|heapdump|phpinfo)\b/i],
 ];
 
-// Labels only: the text itself is dropped by the caller.
-export function techniquesOf({ method, path, query, body, ua, login }) {
-  const out = new Set();
-  let q = query.slice(0, READ);
-  try { q = decodeURIComponent(q.replace(/\+/g, ' ')); } catch { /* judged as sent */ }
+// The path is tidied up before it is looked at, and /a/../../x becomes /x: whether somebody
+// tried to climb out shows only in the address as it was sent.
+const sentPath = (target) => target.split('?')[0].slice(0, READ).replace(/%2e/gi, '.').replace(/%2f/gi, '/').replace(/%5c/gi, '\\');
+const climbs = (target) => /(?:^|[/\\])\.\.(?:[/\\]|$)/.test(sentPath(target));
+// Above the first folder there is nothing: only an attack goes there. An address may come
+// in full, and the name of the host is no folder.
+const leaves = (target) => {
+  let depth = 0;
+  for (const part of sentPath(target).replace(/^[a-z][a-z\d+.-]{0,20}:[/\\]{2}[^/\\]*/i, '').split(/[/\\]/)) if (part === '..') { if (--depth < 0) return true; } else if (part && part !== '.') depth++;
+  return false;
+};
+
+const textOf = ({ path, query, body, ua }) => {
+  const q = unescaped(query.slice(0, READ));
   let b = body.slice(0, READ);
-  if (/^[\w.%+\-[\]$]+=/.test(b)) try { b = decodeURIComponent(b.replace(/\+/g, ' ')); } catch { /* same */ }
-  const text = [path, q, b, ua].join('\n');
+  if (/^[\w.%+\-[\]$]+=/.test(b)) b = unescaped(b);
+  return [path, q, b, ua].join('\n');
+};
+
+// Labels only: the text itself is dropped by the caller.
+export function techniquesOf({ method, target = '', path, query, body, ua, login }) {
+  const out = new Set(), text = textOf({ path, query, body, ua });
   for (const [name, re] of TECHNIQUES) if (re.test(text)) out.add(name);
   for (const [name, re] of PATHS) if (re.test(path)) out.add(name);
   if (!['GET', 'HEAD', 'POST'].includes(method)) out.add('Method probing');
+  if (climbs(target)) out.add('Path traversal');
   if (login) out.add('Login attempt');
   return [...out];
 }
+
+// The trap's own folder pages link to ../, and a simple crawler sends that as it stands.
+// It keeps its label, but nobody is blocked for it as long as it stays inside the site.
+export const stepsUp = (request) => climbs(request.target) && !leaves(request.target) && !TECHNIQUES.find(([name]) => name === 'Path traversal')[1].test(textOf(request));
+
+// Log4Shell comes in whatever a server may write to its log, so in any header. The other
+// kinds are not looked for there: ordinary headers are full of quotes and semicolons.
+export const headerAttacks = (headers) => (LOOKUP.test(Object.values(headers).join('\n').slice(0, READ)) ? ['Log4Shell'] : []);
 
 export function baitSource(role, path) {
   if (path === '/.git/config') return 'Exposed .git/config';

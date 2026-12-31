@@ -1,7 +1,23 @@
-import { appendFile, mkdir, readdir, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { makeCookie } from './cookie.js';
+
+async function needsLineBreak(file) {
+  const { size } = await file.stat();
+  return size > 0 && (await file.read(Buffer.alloc(1), 0, 1, size - 1)).buffer[0] !== 10;
+}
+
+// A crash can leave half a line at the end of a log. It gets its line break, or else
+// the next line would be stuck to it and lost as well.
+export async function endLine(file) {
+  const f = await open(file, 'a+');
+  try {
+    if (!(await needsLineBreak(f))) return 0;
+    await f.appendFile('\n');
+    return 1;
+  } finally { await f.close(); }
+}
 
 // The full record of each request, for analysis later. One file a day, joined
 // with events.jsonl by `rid`. The answers are not in it: they can be computed
@@ -10,12 +26,21 @@ export class Capture {
   constructor({ dir, maxBytes }) {
     this.dir = dir; this.maxBytes = maxBytes;
     this.bytes = 0; this.full = false; this.error = null; this.queue = []; this.waiting = 0; this.dropped = 0; this.writing = null;
+    this.partial = new Set();
   }
   async load(about) {
     if (!this.dir) return;
     try {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
-      for (const f of await readdir(this.dir)) if (f.endsWith('.jsonl')) this.bytes += (await stat(join(this.dir, f))).size;
+      const files = (await readdir(this.dir)).filter((f) => f.endsWith('.jsonl')).sort();
+      for (const f of files) this.bytes += (await stat(join(this.dir, f))).size;
+      // Only the latest file is written to again, and the repair also needs space.
+      if (files.length && this.bytes + 1 <= this.maxBytes) {
+        const latest = files.at(-1), day = latest.slice(0, -'.jsonl'.length);
+        this.partial.add(day);
+        this.bytes += await endLine(join(this.dir, latest));
+        this.partial.delete(day);
+      }
     } catch (e) { this.error = e.code || String(e); }
     this.record({ ts: Date.now(), start: about });
   }
@@ -23,10 +48,11 @@ export class Capture {
   record(entry) {
     if (!this.dir) return;
     const line = `${JSON.stringify(entry)}\n`, size = Buffer.byteLength(line);
-    if (this.bytes + size > this.maxBytes) { this.full = true; return; }
+    // Reserve a newline for each file that ended with a partial record.
+    if (this.bytes + this.waiting + this.partial.size + size > this.maxBytes) { this.full = true; return; }
     // What the disk cannot take in time is counted and let go.
     if (this.waiting + size > PENDING) { this.dropped++; return; }
-    this.bytes += size; this.waiting += size;
+    this.waiting += size;
     this.queue.push([new Date(entry.ts).toISOString().slice(0, 10), line]);
     this.writing ??= this.drain();
   }
@@ -34,14 +60,40 @@ export class Capture {
     await null;
     while (this.queue.length) {
       const days = new Map();
-      const batch = this.queue.splice(0), taken = batch.reduce((n, [, line]) => n + Buffer.byteLength(line), 0);
-      for (const [day, line] of batch) days.set(day, (days.get(day) || '') + line);
+      for (const [day, line] of this.queue.splice(0)) days.set(day, (days.get(day) || '') + line);
+      let error = null;
       for (const [day, lines] of days) {
-        try { await appendFile(join(this.dir, `${day}.jsonl`), lines, { mode: 0o600 }); this.error = null; } catch (e) { this.error = e.code || String(e); }
+        try { await this.writeDay(day, lines); } catch (e) { error ??= e.code || String(e); }
       }
-      this.waiting -= taken;
+      this.error = error;
     }
     this.writing = null;
+  }
+  async writeDay(day, lines) {
+    let data = Buffer.from(lines), written = 0, file;
+    const size = data.length, hadPartial = this.partial.has(day);
+    let partial = hadPartial;
+    try {
+      file = await open(join(this.dir, `${day}.jsonl`), hadPartial ? 'a+' : 'a', 0o600);
+      if (hadPartial) {
+        partial = await needsLineBreak(file);
+        if (partial) data = Buffer.concat([Buffer.from('\n'), data]);
+      }
+      // Count each successful write. A later write can fail after part of the batch reached disk.
+      while (written < data.length) {
+        const { bytesWritten } = await file.write(data, written, data.length - written, null);
+        if (!bytesWritten) throw new Error('Empty capture write');
+        written += bytesWritten;
+      }
+    } finally {
+      if (written) partial = data[written - 1] !== 10;
+      if (partial) this.partial.add(day);
+      else this.partial.delete(day);
+      this.bytes += written;
+      this.waiting -= size;
+      if (written + Number(partial) < size + Number(hadPartial)) this.full = false;
+      await file?.close();
+    }
   }
 }
 

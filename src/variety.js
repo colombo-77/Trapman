@@ -50,7 +50,7 @@ const HI = ['Hello,', 'Hi {first},', 'Good morning,', '{first},', 'Hi,', 'Dear {
 const PATHS = new Set(words('account accounts admin api archive assets audit auth backup batch billing cache callback client clients config console customer customers dashboard data db debug docs download downloads events export exports feed files graph history hooks images import info internal invoice invoices items jobs keys ledger legacy list logs manage media member messages metrics mobile monitor node notifications old order orders panel partner payment payments permissions ping private process profile profiles public queue records report reports resource resources rest roles rules schedule search secure server service services session sessions settings shared staff staging stats status storage stream support sync system tasks team templates temp test tools transactions upload uploads user users v1 v2 v3 vault version web webhook webhooks worker workers'));
 
 // The pages of the web server that stands in front of everything.
-const SAYS = { 403: 'Forbidden', 404: 'Not Found', 405: 'Not Allowed', 413: 'Request Entity Too Large', 429: 'Too Many Requests', 500: 'Internal Server Error', 503: 'Service Temporarily Unavailable' };
+const SAYS = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 405: 'Not Allowed', 413: 'Request Entity Too Large', 429: 'Too Many Requests', 500: 'Internal Server Error', 503: 'Service Temporarily Unavailable' };
 export const serverPage = (status) => ({ status, type: 'text/html', body: `<html>\r\n<head><title>${status} ${SAYS[status]}</title></head>\r\n<body>\r\n<center><h1>${status} ${SAYS[status]}</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n` });
 
 export function makeVariety(world, tokens, company) {

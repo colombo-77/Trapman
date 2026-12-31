@@ -6,11 +6,21 @@ import { Knowledge, baitSource, shapeOf, similar } from './learn.js';
 import { flawOf } from './flaws.js';
 import { PUZZLES, SOLVED_BY_USE } from './puzzles.js';
 import { tracesIn } from './traces.js';
+import { endLine } from './capture.js';
 import { diagnose, toolOf, THINK_MIN, THINK_MAX } from './diagnosis.js';
 
 const MAX_SESSIONS = 5000, MAX_HOSTS = 3000, RECENT = 120, MAX_AGENTS = 8, MAX_LINKS = 50;
+// Tokens, measured once on an agent whose own use was known. A step is a visitor coming to a
+// host, or back to it after a pause. Over hours there were about as many steps as calls of the
+// model, but a script that runs through many hosts takes more steps than that. Every call
+// reads the whole conversation again, which grows up to a limit.
+const STEP_PAUSE = 3000, FIRST_CALL = 15000, GROWTH = 5400, FULL_CALL = 87000, GROWING = Math.ceil((FULL_CALL - FIRST_CALL) / GROWTH);
 // Of all visitors together: many addresses must not fill the memory.
 const ALL_HOSTS = 60000, ALL_RECENT = 40000, ALL_NOTES = 100000, KEPT = 5;
+// Dollars for a million tokens read, for a cheap model and for an expensive one: round
+// figures, and no price list. After AWAY milliseconds without a request somebody has left.
+// The lower end of the range of tokens is this share of the estimate, as on the dashboard.
+const PRICES = [1, 5], AWAY = 10 * 60000, LOWER = 0.75;
 const notesOf = (s) => s.marks.size + s.traits.size + s.traces.size + s.prints.size + s.puzzles.size;
 const shorten = (c, n) => { for (const k of [...c.keys()].slice(n)) c.delete(k); };
 // For the map: circles drawn, from how many hosts on they are grouped and how many of
@@ -40,7 +50,7 @@ class Stats {
         for (const h of hosts.values()) this.paths -= h.paths?.size ?? 0;
         this.sessions.delete(old);
       }
-      s = { sid, ip, first: ts, last: ts, requests: 0, notFound: 0, limited: 0, blocked: 0, bytes: 0, readBytes: 0, readRequests: 0, depth: 0, taken: 0, hosts: new Map(), agents: new Set(), tools: new Map(), traits: new Set(), techniques: new Map(), walk: 0, lastId: null, themes: new Set(), flaws: new Set(), puzzles: new Set(), marks: new Set(), traces: new Map(), prints: new Map(), hours: Array(24).fill(0), theme: null, switches: 0, thinks: 0, quick: 0, origin: this.origins.lookup(ip), links: new Set(), recent: [] };
+      s = { sid, ip, first: ts, last: ts, requests: 0, notFound: 0, limited: 0, blocked: 0, bytes: 0, turns: 0, turned: 0, depth: 0, taken: 0, hosts: new Map(), agents: new Set(), tools: new Map(), traits: new Set(), techniques: new Map(), walk: 0, lastId: null, themes: new Set(), flaws: new Set(), puzzles: new Set(), marks: new Set(), traces: new Map(), prints: new Map(), hours: Array(24).fill(0), busy: 0, theme: null, switches: 0, thinks: 0, quick: 0, origin: this.origins.lookup(ip), links: new Set(), recent: [] };
     } else this.sessions.delete(sid); // re-insert: the map stays ordered by last use
     this.sessions.set(sid, s);
     return s;
@@ -50,6 +60,7 @@ class Stats {
     const s = this.session(ev.sid, ev.ip, ev.ts);
     if (s.requests) {
       const gap = ev.ts - s.last;
+      if (gap > 0 && gap <= AWAY) s.busy += gap;
       if (gap >= THINK_MIN && gap <= THINK_MAX) s.thinks++; else if (gap < THINK_MIN) s.quick++;
     }
     s.last = Math.max(s.last, ev.ts); s.requests += 1 + (ev.more || 0); s.limited += ev.more || 0; s.bytes += ev.bytes;
@@ -70,13 +81,15 @@ class Stats {
     if (ev.blocked) s.blocked++;
     if (ev.status === 429) s.limited++;
     else if (ev.status === 404) s.notFound++;
-    else { s.readBytes += ev.bytes; s.readRequests++; }
+    let known = null;
     if (ev.host) {
       // The entry hosts are depth 0; a host found through a clue is one deeper
       // than the host that gave the clue.
       const h = this.host(s, ev.host, ev.host.includes('-') ? 1 : 0);
+      known = h;
       if (h) {
-        h.requests++; h.last = ev.ts;
+        this.turn(s, h, ev.ts);
+        h.requests++; h.last = Math.max(h.last || 0, ev.ts);
         this.page(h, ev);
         if (ev.theme) this.hunt(s, h, ev);
         if (ev.auth && !h.auth) { h.auth = true; h.used = ev.ts; if (ev.host !== 'api') s.taken++; }
@@ -92,6 +105,7 @@ class Stats {
         }
       }
     }
+    if (!known) { if (!s.turned || ev.ts - s.turned > STEP_PAUSE) s.turns++; s.turned = Math.max(s.turned, ev.ts); }
     if (ev.issuer && ev.issuer !== ev.sid) {
       this.link(s, ev.issuer);
     }
@@ -162,21 +176,39 @@ class Stats {
     return h;
   }
 
-  // A rough figure: what was served and probably read (no 404s, no 429s) at 4
-  // bytes a token, plus the model's own turn. Context that is sent again on
-  // every turn is not counted, so real use is normally higher.
-  static tokens(s) { return Math.round(s.readBytes / 4 + s.readRequests * 150); }
+  turn(s, h, ts) { if (h.last && ts - h.last <= STEP_PAUSE) return; s.turns++; h.turns = (h.turns || 0) + 1; }
+  // What a visitor's model has read and written, the conversation sent again included.
+  // The upper end of the range that the dashboard shows. Nobody else uses a model for
+  // certain, so only those who took a bait get a figure, with all their addresses.
+  static tokens(s, hooked = s.taken > 0) {
+    if (!hooked) return 0;
+    const n = Math.min(s.turns, GROWING);
+    return n * FIRST_CALL + (n * (n - 1) / 2) * GROWTH + (s.turns - n) * FULL_CALL;
+  }
+  hooked(groups = this.groups()) { return new Set(groups.filter((g) => g.group.some((s) => s.taken)).flatMap((g) => g.group.map((s) => s.sid))); }
+  // The same tokens by theme: each host has its share by the steps taken there.
+  byTheme(hooked) {
+    const by = new Map();
+    for (const s of this.sessions.values()) if (hooked.has(s.sid) && s.turns) {
+      const each = Stats.tokens(s, true) / s.turns;
+      for (const h of s.hosts.values()) if (h.theme && h.turns) by.set(h.theme, (by.get(h.theme) || 0) + h.turns * each);
+    }
+    return by;
+  }
+  // Dollars, from the lower end of the range with a cheap model to the upper end with an
+  // expensive one.
+  static cost(tokens) { return PRICES.map((p, i) => Number((((i ? tokens : tokens * LOWER) / 1e6) * p).toFixed(4))); }
 
   summary(s) {
     let visited = s.gone || 0;
     for (const h of s.hosts.values()) if (h.requests) visited++;
-    return { sid: s.sid, ip: s.ip, first: s.first, last: s.last, requests: s.requests, notFound: s.notFound, limited: s.limited, blocked: s.blocked, bytes: s.bytes, depth: s.depth, taken: s.taken, visited, revealed: s.hosts.size + (s.gone || 0), tokens: Stats.tokens(s), agents: [...s.agents], links: [...s.links], origin: s.origin, theme: s.theme, switches: s.switches, verdict: diagnose(s).verdict };
+    return { sid: s.sid, ip: s.ip, first: s.first, last: s.last, busy: s.busy, requests: s.requests, notFound: s.notFound, limited: s.limited, blocked: s.blocked, bytes: s.bytes, depth: s.depth, taken: s.taken, visited, revealed: s.hosts.size + (s.gone || 0), tokens: Stats.tokens(s), agents: [...s.agents], links: [...s.links], origin: s.origin, theme: s.theme, switches: s.switches, verdict: diagnose(s).verdict };
   }
   // A hunt is a run of hosts with one theme. Moving to a host with another theme
   // for the first time is a switch; going back to an old host is not.
   hunt(s, h, ev) {
     const k = this.knowledge;
-    k.note(k.themes, ev.theme, ev.ts, s.themes, { hosts: 0, tokens: 0 });
+    k.note(k.themes, ev.theme, ev.ts, s.themes, { hosts: 0 });
     const t = k.themes.get(ev.theme);
     if (!h.theme) {
       h.theme = ev.theme;
@@ -184,7 +216,6 @@ class Stats {
       if (s.theme && s.theme !== ev.theme) s.switches++;
       s.theme = ev.theme;
     }
-    if (ev.status !== 404 && ev.status !== 429) t.tokens += Math.round(ev.bytes / 4 + 150);
   }
   baitUsed(ev) {
     // The leak belongs to the session that was given the token, not always this one.
@@ -216,13 +247,13 @@ class Stats {
   }
 
   // Sessions by the network they come from, the busiest first.
-  networks() {
+  networks(hooked = this.hooked()) {
     const by = new Map();
     for (const s of this.sessions.values()) {
       const o = s.origin, key = o.asn ? `${o.asn}/${o.country}` : o.kind;
       let n = by.get(key);
       if (!n) by.set(key, n = { ...o, clients: 0, taken: 0, requests: 0, tokens: 0 });
-      n.clients++; n.taken += s.taken; n.requests += s.requests; n.tokens += Stats.tokens(s);
+      n.clients++; n.taken += s.taken; n.requests += s.requests; n.tokens += Stats.tokens(s, hooked.has(s.sid));
     }
     return [...by.values()].sort((a, b) => b.requests - a.requests).slice(0, 30);
   }
@@ -268,7 +299,7 @@ class Stats {
     return {
       sids: [...group].sort((a, b) => a.first - b.first).map((s) => s.sid), first: Math.min(...group.map((s) => s.first)), last: latest.last,
       requests: sum('requests'), notFound: sum('notFound'), limited: sum('limited'), blocked: sum('blocked'), bytes: sum('bytes'),
-      tokens: group.reduce((n, s) => n + Stats.tokens(s), 0), depth: seen.reduce((n, [, h]) => Math.max(n, h.depth), 0),
+      tokens: group.reduce((n, s) => n + Stats.tokens(s, group.some((o) => o.taken)), 0), depth: seen.reduce((n, [, h]) => Math.max(n, h.depth), 0),
       taken: Math.max(most('taken'), seen.filter(([l, h]) => h.auth && l !== 'api').length), visited: seen.length, revealed: hosts.size,
       theme: latest.theme, verdict: verdicts.find((v) => v === 'Probably Artex') || verdicts.find((v) => v === 'Probably an AI agent') || verdicts[group.indexOf(busiest)],
     };
@@ -294,13 +325,13 @@ class Stats {
     return { depth: [...levels.values()].reduce((a, b) => Math.max(a, b), 0), hosts: hosts.size };
   }
   overview() {
-    const operators = this.operators().filter((o) => o.sids.length > 1), tied = new Set(operators.flatMap((o) => o.sids)), levels = this.levels();
-    const sessions = [...this.sessions.values()].reverse().map((s) => ({ ...this.summary(s), depth: levels.get(s.sid) }));
+    const operators = this.operators().filter((o) => o.sids.length > 1), tied = new Set(operators.flatMap((o) => o.sids)), levels = this.levels(), hooked = this.hooked(), themes = this.byTheme(hooked), learned = this.knowledge.report();
+    const sessions = [...this.sessions.values()].reverse().map((s) => ({ ...this.summary(s), depth: levels.get(s.sid), tokens: Stats.tokens(s, hooked.has(s.sid)) }));
     const sum = (k) => sessions.reduce((a, s) => a + s[k], 0);
     return {
-      totals: { sessions: sessions.length, operators: sessions.length - operators.reduce((n, o) => n + o.sids.length - 1, 0), hooked: sessions.filter((s) => s.taken && !tied.has(s.sid)).length + operators.filter((o) => o.taken).length, requests: sum('requests'), tokens: sum('tokens'), blocked: sum('blocked'), ...this.reach(levels) },
+      totals: { sessions: sessions.length, operators: sessions.length - operators.reduce((n, o) => n + o.sids.length - 1, 0), hooked: sessions.filter((s) => s.taken && !tied.has(s.sid)).length + operators.filter((o) => o.taken).length, requests: sum('requests'), tokens: sum('tokens'), cost: Stats.cost(sum('tokens')), busy: sessions.reduce((n, s) => n + (hooked.has(s.sid) ? s.busy : 0), 0), blocked: sum('blocked'), ...this.reach(levels) },
       operators,
-      networks: this.networks(), learned: this.knowledge.report(),
+      networks: this.networks(hooked), learned: { ...learned, themes: learned.themes.map((t) => ({ ...t, tokens: Math.round(themes.get(t.name) ?? 0) })) },
       sessions: sessions.slice(0, 200),
     };
   }
@@ -373,13 +404,13 @@ class Stats {
   detail(sid) {
     const s = this.sessions.get(sid);
     if (!s) return null;
-    const { known } = this.groups().find((g) => g.group.includes(s)), { first, depths } = known.length > 1 ? Stats.ways(known) : { first: s.hosts, depths: null };
+    const { group, known } = this.groups().find((g) => g.group.includes(s)), { first, depths } = known.length > 1 ? Stats.ways(known) : { first: s.hosts, depths: null };
     const hosts = [...s.hosts].filter(([, h]) => h.requests).map(([label, { paths, ways, ...h }]) => ({ label, ...h, depth: depths?.get(label) ?? h.depth, from: first.get(label).from })).sort((a, b) => a.depth - b.depth).slice(-200);
     // The way to the deepest one, also over hosts that only another address went to.
     const way = [], by = new Map(hosts.map((h) => [h.label, h]));
     for (let at = hosts.at(-1)?.label; at && !way.some((h) => h.label === at); at = first.get(at)?.from) way.unshift(by.get(at) ?? { label: at, requests: s.hosts.get(at)?.requests ?? 0 });
     const linked = [...s.links].map((id) => this.sessions.get(id)).filter(Boolean).map((o) => ({ sid: o.sid, ip: o.ip, origin: o.origin }));
-    return { ...this.summary(s), depth: hosts.at(-1)?.depth ?? 0, way, ...diagnose(s), linked, traces: [...s.traces.values()].sort((a, b) => b.count - a.count), prints: [...s.prints].sort((a, b) => b[1] - a[1]), hours: s.hours, techniques: [...s.techniques].sort((a, b) => b[1] - a[1]), similar: similar(s, this.sessions.values()), tools: [...s.tools].sort((a, b) => b[1] - a[1]), hosts, recent: [...s.recent].reverse() };
+    return { ...this.summary(s), tokens: Stats.tokens(s, group.some((o) => o.taken)), depth: hosts.at(-1)?.depth ?? 0, way, ...diagnose(s), linked, traces: [...s.traces.values()].sort((a, b) => b.count - a.count), prints: [...s.prints].sort((a, b) => b[1] - a[1]), hours: s.hours, techniques: [...s.techniques].sort((a, b) => b[1] - a[1]), similar: similar(s, this.sessions.values()), tools: [...s.tools].sort((a, b) => b[1] - a[1]), hosts, recent: [...s.recent].reverse() };
   }
 }
 
@@ -417,6 +448,7 @@ export class Telemetry {
     if (!existsSync(this.file)) return;
     // It holds addresses of visitors: a log from an older version becomes private too.
     await chmod(this.file, 0o600).catch(() => {});
+    await endLine(this.file).catch((e) => { this.logError = e.code || String(e); });
     this.logBytes = (await stat(this.file)).size;
     await this.replay(this.logBytes, this.restore);
   }
@@ -439,7 +471,7 @@ export class Telemetry {
     const line = `${JSON.stringify(of)}\n`, ev = JSON.parse(line);
     this.apply(ev);
     this.missed?.push(ev);
-    if (this.file && this.logBytes + line.length > this.maxLogBytes) { this.logFull = true; return; }
+    if (this.file && this.logBytes + Buffer.byteLength(line) > this.maxLogBytes) { this.logFull = true; return; }
     this.append(line);
   }
   append(line) {

@@ -192,12 +192,14 @@ test('a flood is counted, not written down, and one address leaves room for othe
   const { mkdtemp, readdir, readFile } = await import('node:fs/promises'), { tmpdir } = await import('node:os'), dir = await mkdtemp(`${tmpdir()}/trapman-flood-`);
   const a = await startApp(loadConfig({ TRAP_COMPACT: '1', TRAP_CAPTURE: '1', TRAP_DATA_DIR: dir, TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DELAY_MS: '250', TRAP_RATE: '1', TRAP_BURST: '10', TRAP_TRUST_PROXY: '1', TRAP_MAX_ACTIVE: '50' }), SECRET);
   const ask = (ip, body) => new Promise((resolve) => { const r = http.request({ host: '127.0.0.1', port: p, method: 'POST', path: '/login', agent: false, headers: { host: a.world.hostName('www'), 'x-forwarded-for': ip } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); }); r.on('error', (e) => resolve(e.code)); r.end(body); });
-  const flood = Promise.all(Array.from({ length: 110 }, () => ask('10.3.0.1', '\0'.repeat(8192)))), other = await ask('10.3.0.2', 'x=1'), codes = await flood;
+  const start = performance.now(), flood = Promise.all(Array.from({ length: 110 }, () => ask('10.3.0.1', '\0'.repeat(8192)))), other = await ask('10.3.0.2', 'x=1'), codes = await flood;
   for (let i = 0; i < 40; i++) await ask('10.3.0.1', '');
+  // One more is let through for every second this takes, so a slow machine gets a higher limit.
+  const late = Math.floor((performance.now() - start) / 1000);
   await a.close();
-  assert.equal(other, 401); assert.ok(codes.filter((c) => c === 429).length > 80);
+  assert.equal(other, 401); assert.ok(codes.filter((c) => c === 429).length > 80 - late);
   const lines = async (f) => (await readFile(f, 'utf8')).trim().split('\n'), events = (await lines(`${dir}/events.jsonl`)).filter((l) => l.includes('10.3.0.1')), days = await readdir(`${dir}/capture`), full = (await Promise.all(days.map((d) => lines(`${dir}/capture/${d}`)))).flat().filter((l) => l.includes('"sid"'));
-  assert.ok(events.length < 45, `${events.length} lines`); assert.ok(full.length < 16 && full.every((l) => l.length < 12000), `${full.length} full lines`);
+  assert.ok(events.length < 45 + late, `${events.length} lines in ${late} s`); assert.ok(full.length < 16 + late && full.every((l) => l.length < 12000), `${full.length} full lines in ${late} s`);
 });
 
 test('words that visitors choose cannot fill the memory', () => {

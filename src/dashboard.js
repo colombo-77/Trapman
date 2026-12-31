@@ -9,7 +9,7 @@ const loginHtml = readFileSync(new URL('./login.html', import.meta.url));
 const loginJs = readFileSync(new URL('./login.client.js', import.meta.url));
 const mapJs = readFileSync(new URL('./map.client.js', import.meta.url));
 
-export function createDashboard({ access, telemetry, capture, adapt, firewall, domain = '' }) {
+export function createDashboard({ access, telemetry, capture, adapt, firewall, domain = '', company = '' }) {
   return http.createServer((req, res) => {
     const send = (status, type, body, more = {}) => res.writeHead(status, {
       ...more,
@@ -55,7 +55,7 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (path === '/') return send(200, 'text/html; charset=utf-8', html);
     if (path === '/client.js') return send(200, 'text/javascript; charset=utf-8', js);
     if (path === '/map.js') return send(200, 'text/javascript; charset=utf-8', mapJs);
-    if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, capture: capture?.state() ?? null, adapt: { ...adapt?.state(), firewall } }); }
+    if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, adapt: { ...adapt?.state(), firewall } }); }
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     if (path === '/api/learned.csv') {
       const report = telemetry.view(run || 'all')?.knowledge.report();

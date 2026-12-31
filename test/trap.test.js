@@ -130,6 +130,42 @@ test('a token used from another address links both sessions', async () => {
   assert.deepEqual(app.telemetry.detail(sidOf('10.0.1.1')).links, [sidOf('10.0.1.2')]);
 });
 
+test('tokens are counted by steps, only for those who took a bait', () => {
+  const t = new Telemetry({ dir: null, maxLogBytes: 0, origins: new Origins() }), git = 'git-stg-000001';
+  const ev = (sid, ts, host, more = {}) => t.record({ ts, sid: sid.repeat(8), ip: `10.0.3.${sid}`, ua: 'curl/8', method: 'GET', host, path: '/', status: 200, bytes: 4e6, auth: false, ...(host.includes('-') ? { theme: 'cards' } : {}), ...more });
+  const of = (sid) => t.overview().sessions.find((s) => s.sid === sid.repeat(8)).tokens;
+  // A script sends many requests in one step; what they weigh does not matter.
+  for (let i = 0; i < 50; i++) ev('1', 1000 + i * 100, git);
+  assert.equal(of('1'), 0, 'no bait, no figure'); assert.ok(t.overview().learned.themes.every((x) => x.tokens === 0));
+  ev('1', 6000, git, { auth: true, issuer: '1'.repeat(8) }); assert.equal(of('1'), 15000);
+  // Back after a pause, and on to another host: two more, each reads more than the last.
+  ev('1', 20000, git); assert.equal(of('1'), 15000 + 20400);
+  ev('1', 20001, 'api'); assert.equal(of('1'), 15000 + 20400 + 25800);
+  // Not quite 3 seconds is the same step, a little more is the next one. Without a host it counts too.
+  ev('1', 22901, 'api'); assert.equal(of('1'), 61200); ev('1', 26002, 'api'); assert.equal(of('1'), 61200 + 31200);
+  ev('1', 40000, ''); assert.equal(of('1'), 92400 + 36600); ev('1', 40100, ''); assert.equal(of('1'), 129000);
+  // One that is written late changes nothing for the next.
+  ev('1', 25000, 'api'); ev('1', 28500, 'api'); assert.equal(of('1'), 129000);
+  // It grows up to a limit.
+  for (let i = 0; i < 97; i++) ev('1', 1e5 + i * 1e4, git);
+  const full = of('1'); ev('1', 9e6, git); assert.equal(of('1') - full, 87000); assert.ok(full < 103 * 87000 && full > 90 * 87000);
+  // A scanner has none, unless it turns out to be the same visitor.
+  for (let i = 0; i < 5; i++) ev('2', 1000 + i * 1e4, 'api'); assert.equal(of('2'), 0);
+  const { totals, networks, learned } = t.overview(); assert.equal(totals.tokens, of('1')); assert.equal(networks.reduce((n, x) => n + x.tokens, 0), totals.tokens);
+  const [cards] = learned.themes; assert.ok(cards.tokens > 0.9 * totals.tokens && cards.tokens < totals.tokens);
+  ev('2', 1e6, git, { auth: true, issuer: '1'.repeat(8) }); assert.ok(of('2') > 5 * 15000); assert.equal(t.overview().totals.tokens, of('1') + of('2'));
+  // An address of the same visitor that took no bait itself: the same figure everywhere.
+  for (let i = 0; i < 3; i++) ev('3', 1000 + i * 1e4, 'api'); assert.equal(of('3'), 0);
+  ev('3', 5e4, 'api', { cookie: '1'.repeat(8) }); const o = t.overview(); assert.equal(of('3'), 92400); assert.equal(t.detail('3'.repeat(8)).tokens, 92400);
+  assert.equal(o.operators[0].tokens, of('1') + of('2') + of('3')); assert.equal(o.totals.tokens, o.operators[0].tokens); assert.equal(o.networks.reduce((n, x) => n + x.tokens, 0), o.totals.tokens);
+});
+
+test('the dashboard shows tokens as a range, with the estimate on top', () => {
+  const src = readFileSync(new URL('../src/dashboard.client.js', import.meta.url), 'utf8');
+  const range = new Function(`${/const round = [^]*?(?=\nconst (?!range))/.exec(src)[0]}\nreturn range;`)();
+  assert.deepEqual([0, 15000, 540e6, 999.9e6, 1.214e9].map(range), ['–', '11–15K', '410–540M', '0.75–1B', '0.91–1.2B']);
+});
+
 test('linked addresses are one operator, whose hosts, baits and depth go on', async () => {
   const t = new Telemetry({ dir: null, maxLogBytes: 0, origins: new Origins() });
   const ev = (sid, ts, host, more = {}) => t.record({ ts, sid: sid.repeat(8), ip: `10.0.2.${sid}`, ua: 'curl/8', method: 'GET', host, path: '/', status: 200, bytes: 400, auth: false, ...more });
@@ -311,7 +347,10 @@ test('the dashboard is local only and read only', async () => {
   assert.deepEqual([map.domain, map.nodes[0].label], [app.world.base, 'www']);
   assert.equal((await ask('/api/map/00000000')).status, 404);
   assert.equal((await ask('/map.js')).status, 200);
-  assert.equal((await ask('/api/overview')).status, 200);
+  const shown = JSON.parse((await ask('/api/overview')).text);
+  assert.deepEqual([shown.company, shown.domain], [cfg.company, cfg.domain], 'it says which box it is');
+  assert.match((await ask('/')).text, /<h1>[^\n]*id="box"/);
+  assert.match((await ask('/client.js')).text, /\$\('box'\)\.textContent = [^\n]*data\.company[^\n]*data\.domain/);
   assert.equal((await ask('/api/overview', { host: 'evil.test' })).status, 403);
   assert.equal((await ask('/', {}, 'POST')).status, 405);
   for (const h of [{}, { origin: 'http://evil.test', 'content-type': 'application/json' }, { origin: `http://localhost:${app.dashPort}`, 'content-type': 'text/plain' }]) assert.equal((await ask('/api/runs', h, 'POST')).status, 403);

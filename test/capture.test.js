@@ -137,7 +137,8 @@ test('lists with small faults are hidden as well', () => each((c) => {
 
 test('no input is slow', () => each((c) => {
   for (const s of ['sk-', 'eyJ-', 'eyJaaaaaaaa.', 'token', 'token=', 'secret ', 'a@', 'a@a.', 'a:b\n', 'a:b\\n', 'a@a.aa:', '://a:', '-----BEGIN PRIVATE KEY-----', '-----BEGIN ', 'a%40', 'AKIA', 'x\n', '=a:', 'a.a.', '\\r', '%0D', 'bearer ', 'SG.', 'pass=', 'pass="', 'token="', 'token=a', 'password%3D', '"a:1",', '@a.aa:1', 'http://a:', 'basic aaaaaa ', '<secret>', 'token=!', '<string>a</string></value><value>', '<password a', 'password="\\"', '://a:b%2F', '<methodName>wp.x<string>', '<methodName>wp.x</string></value><value><string>', 'password: ,', 'http://a:1&@', 'eyJaaaaaaaaaaaa']) {
-    const began = performance.now(); c.text(s.repeat(65536 / s.length)); const ms = performance.now() - began;
+    // Time on the processor: other tests run at the same time.
+    const began = process.cpuUsage(); c.text(s.repeat(65536 / s.length)); const { user, system } = process.cpuUsage(began), ms = (user + system) / 1000;
     assert.ok(ms < 700, `${JSON.stringify(s)}: ${Math.round(ms)} ms`);
   }
 }));

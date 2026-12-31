@@ -9,7 +9,9 @@ export function request(target, { port, method = 'GET', headers = {}, body } = {
       let text = '';
       res.setEncoding('utf8').on('data', (c) => { text += c; }).on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
     });
-    req.on('error', reject);
+    // A connection that was kept open may be closed at the other end just as it is used
+    // again, for example after a test has been busy for some seconds: ask once more.
+    req.on('error', (e) => (req.reusedSocket && e.code === 'ECONNRESET' ? request(target, { port, method, headers, body }).then(resolve, reject) : reject(e)));
     req.end(body);
   });
 }

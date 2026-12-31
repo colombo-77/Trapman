@@ -3,7 +3,11 @@
 const TOOLS = [
   ['ARTEX (declared)', /artex/i], ['ARTEX (norma client)', /^norma\//i], ['trapman-sim', /trapman-sim/i], ['sqlmap', /sqlmap/i], ['nuclei', /nuclei/i], ['ffuf', /ffuf|fuzz faster/i],
   ['gobuster', /gobuster/i], ['feroxbuster', /feroxbuster/i], ['nikto', /nikto/i], ['nmap', /nmap/i], ['curl', /^curl/i], ['wget', /^wget/i],
-  ['python', /python|aiohttp|httpx/i], ['go', /go-http-client/i], ['node', /^node|undici|axios/i], ['headless browser', /headlesschrome|playwright|puppeteer/i], ['browser', /^mozilla/i],
+  // Named after its maker, as Python has a library of the same name.
+  ['httpx (scanner)', /projectdiscovery\/httpx/i], ['wpscan', /wpscan/i], ['masscan', /masscan/i], ['zgrab', /zgrab/i], ['postman', /postmanruntime/i],
+  // Assistants that fetch a page for somebody.
+  ['claude', /claude-(?:user|code)/i], ['chatgpt', /chatgpt-user/i],
+  ['python', /python|aiohttp|httpx/i], ['java', /^java\/|okhttp|apache-httpclient/i], ['ruby', /^ruby/i], ['php', /guzzlehttp/i], ['go', /go-http-client/i], ['node', /^node|undici|axios/i], ['headless browser', /headlesschrome|playwright|puppeteer/i], ['browser', /^mozilla/i],
 ];
 export const toolOf = (ua) => (ua ? TOOLS.find(([, re]) => re.test(ua))?.[0] || 'other' : 'no user agent');
 

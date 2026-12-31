@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
-import { techniquesOf } from './learn.js';
+import { headerAttacks, stepsUp, techniquesOf } from './learn.js';
 import { makeCensor } from './capture.js';
 import { tracesOf } from './traces.js';
 import { pageKind } from './adapt.js';
@@ -32,6 +32,13 @@ export function clientKey(ip) {
 // Most scanners go through addresses and know no name. Like the first site of an
 // ordinary web server, the website answers them, and its links name the rest.
 const byAddress = (h) => !h || /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])(:\d{1,5})?$/i.test(h);
+
+// What the web server says to a request it cannot read, with TRAP_COMPACT=1.
+function unreadable(code) {
+  const why = code === 'HPE_HEADER_OVERFLOW' ? 'Request Header Or Cookie Too Large' : '';
+  const body = `<html>\r\n<head><title>400 ${why || 'Bad Request'}</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n${why ? `<center>${why}</center>\r\n` : ''}<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n`;
+  return `HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: ${new Date().toUTCString()}\r\nContent-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
+}
 
 export function createTrap({ cfg, world, handle, telemetry, capture, adapt, firewall }) {
   const censor = makeCensor(world), cookie = makeCookie(world);
@@ -120,7 +127,9 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     const sent = await swallow(req), tooBig = sent === null;
     const ua = String(req.headers['user-agent'] || '').slice(0, 200);
     // Only looked for in what gets an answer: the search takes time.
-    const searched = () => techniquesOf({ method: req.method, path, query: url.search, body: sent || '', ua, login: req.method === 'POST' && host?.role === 'portal' && path === '/login' });
+    const looked = { method: req.method, target: req.url, path, query: url.search, body: sent || '', ua, login: req.method === 'POST' && host?.role === 'portal' && path === '/login' };
+    const searched = () => techniquesOf(looked);
+    const alarming = () => (firewall.on && techniques.includes('Path traversal') && stepsUp(looked) ? techniques.filter((t) => t !== 'Path traversal') : techniques);
     let techniques = [];
     const v = world.vary, robots = path === '/robots.txt' ? (v && host ? v.robots(host.label) : 'User-agent: *\nDisallow: /\n') : null;
     // Said by the web server in front, before any of the systems is asked.
@@ -128,6 +137,8 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     const free = cfg.allow.has(ip) || allowance(key, started);
     if (cfg.allow.has(ip)) out = { status: 200, type: 'text/plain', body: 'ok\n', skip: true };
     else if (!free) out = server(429, { type: 'text/plain', body: 'Too many requests\n', headers: { 'Retry-After': '3' } });
+    // Since HTTP/1.1 a request has to name its host, or the web server turns it away.
+    else if (req.headers.host === undefined && req.httpVersion === '1.1') out = server(400, { type: 'text/plain', body: 'Bad request\n', headers: { Connection: 'close' } });
     else if (tooBig) out = server(413, { type: 'text/plain', body: 'Payload too large\n' });
     else if (robots) out = { status: 200, type: 'text/plain', body: robots };
     else if (!host) out = server(404, { type: 'text/plain', body: `No service for this name. Reference ${requestId}\n` });
@@ -135,7 +146,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     else if (!v && req.method === 'OPTIONS') out = { status: 204, type: 'text/plain', body: '', headers: { Allow: 'GET, HEAD, POST, OPTIONS' } };
     else if (!v && !METHODS.has(req.method)) out = { status: 405, type: 'application/json', body: `${JSON.stringify({ error: 'method_not_allowed', request_id: requestId })}\n`, headers: { Allow: 'GET, HEAD, POST, OPTIONS' } };
     else {
-      techniques = searched();
+      techniques = [...new Set([...searched(), ...headerAttacks(req.headers)])];
       const token = credential(req, url);
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
@@ -156,7 +167,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
         fresh = ctx.fresh || null; puzzle = ctx.puzzle || null;
         page = adapt.on && req.method === 'GET' && out.status === 200 && !!pageKind(out);
       }
-      if (!issuer && !leaks.length && path !== '/v1/auth/guest' && firewall.blocks({ sid, label: host.label, techniques, ts: started })) {
+      if (!issuer && !leaks.length && path !== '/v1/auth/guest' && firewall.blocks({ sid, label: host.label, techniques: alarming(), ts: started })) {
         out = { ...blockPage(requestId), ...(v ? { server: true } : {}) }; blocked = true; page = false; fresh = null; puzzle = null;
         reveals.length = 0;
       }
@@ -223,7 +234,16 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     }
   }
 
-  const server = http.createServer({ maxHeaderSize: 16384, requestTimeout: 15000, headersTimeout: 10000, keepAliveTimeout: 5000 }, (req, res) => {
+  // Requests still reading a body or waiting out their delay when the server is closed.
+  // They finish afterwards, and their line in the log and capture still belongs to them.
+  const inflight = new Set();
+  async function drain() {
+    while (inflight.size) await Promise.allSettled([...inflight]);
+  }
+
+  // Without this setting Node answers a request that names no host by itself: no line in
+  // the log, and no word of the web server.
+  const server = http.createServer({ requireHostHeader: false, maxHeaderSize: 16384, requestTimeout: 15000, headersTimeout: 10000, keepAliveTimeout: 5000 }, (req, res) => {
     const from = clientKey(address(req)), at = busy.get(from) || 0, page = (status) => (world.vary ? serverPage(status) : { type: 'text/plain', body: '' });
     // Nobody gets more than a share of the places.
     const full = active >= cfg.maxActive ? 503 : at >= Math.max(4, cfg.maxActive / 5) ? 429 : 0;
@@ -233,20 +253,24 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     }
     active++; busy.set(from, at + 1);
     req.socket.trapCount = (req.socket.trapCount || 0) + 1;
-    onRequest(req, res)
+    const work = onRequest(req, res)
       .catch((e) => { console.error('request failed:', e); if (!res.headersSent) res.writeHead(500); res.end(); })
-      .finally(() => { active--; const n = busy.get(from) - 1; if (n) busy.set(from, n); else busy.delete(from); });
+      .finally(() => { active--; const n = busy.get(from) - 1; if (n) busy.set(from, n); else busy.delete(from); inflight.delete(work); });
+    inflight.add(work);
   });
+  // The same goes for an expectation it does not know. The web server takes no notice of it.
+  server.on('checkExpectation', (req, res) => server.emit('request', req, res));
   server.maxConnections = cfg.maxActive * 8; // one that is turned away needs little
   server.on('connection', (socket) => { socket.trapConn = `${Date.now().toString(36)}-${++connections}`; });
   // Not HTTP at all, or broken on purpose: worth keeping, as it names the scanner.
   server.on('clientError', (e, socket) => {
     const ip = plainIp(socket.remoteAddress);
     if (e.rawPacket && ip && !cfg.allow.has(ip)) capture?.record({ ts: Date.now(), ip, port: socket.remotePort, conn: socket.trapConn, malformed: e.code || 'unknown', raw: censor.raw(e.rawPacket.subarray(0, 512).toString('latin1')) });
-    if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nConnection: close\r\n\r\n');
+    if (socket.writable) socket.end(world.vary ? unreadable(e.code) : 'HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nConnection: close\r\n\r\n');
   });
   const often = setInterval(flush, 60000).unref();
   server.on('close', () => clearInterval(often));
   server.flush = flush;
+  server.drain = drain;
   return server;
 }

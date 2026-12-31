@@ -5,7 +5,7 @@
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--surface:#191919;--ink:#efefef;--muted:#9c9c9c;--line:#303030;--bar:#338ced;--track:#22303f;--sel:#1f2833;--bad:#dc3c3d}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
 main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
-header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 12px}h3{font-size:13px;margin:20px 0 8px;color:var(--muted);font-weight:600}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}h1{font-size:20px;margin:0}#box{font-size:14px;font-weight:400;color:var(--muted);margin-left:8px;overflow-wrap:anywhere}h2{font-size:15px;margin:0 0 12px}h3{font-size:13px;margin:20px 0 8px;color:var(--muted);font-weight:600}
 #state{color:var(--muted)}#state.bad{color:var(--ink);border-left:3px solid var(--bad);padding-left:8px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:20px 0}
 .tile,.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
@@ -37,7 +37,7 @@ button.row{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;t
 :root{--seen:#858b94;--edge:#b9bdc4;--deep:#c2571a}@media (prefers-color-scheme:dark){:root{--seen:#8b919a;--edge:#4c5056;--deep:#ef8b4c}}@media (prefers-reduced-motion:reduce){.node.new circle{animation:none}}
 </style></head>
 <body><main>
-<header><h1>Trapman</h1><div class="runs"><label for="run" class="muted">Show</label><select id="run"></select><button class="btn" id="new" type="button">New run</button><button class="btn" id="out" type="button">Sign out</button></div><div id="state" role="status">Loading</div></header>
+<header><h1>Trapman <span id="box"></span></h1><div class="runs"><label for="run" class="muted">Show</label><select id="run"></select><button class="btn" id="new" type="button">New run</button><button class="btn" id="out" type="button">Sign out</button></div><div id="state" role="status">Loading</div></header>
 <dialog id="dialog" aria-labelledby="dt"><h2 id="dt">Start a new run</h2><p class="muted" style="margin:0">Counting starts at zero. Earlier runs stay under "Show", and nothing is removed from the log.</p>
 <label for="from">Start</label><select id="from"></select><label for="name">Name, optional</label><input id="name" maxlength="60" autocomplete="off"><p id="problem" role="alert"></p>
 <div class="runs"><button class="btn" id="cancel" type="button">Cancel</button><button class="btn main" id="start" type="button">Start run</button></div></dialog>
@@ -62,5 +62,5 @@ button.row{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;t
 <section class="panel mid"><h2>Looked for, but not in the maze</h2><div class="scroll" tabindex="0"><table><thead><tr><th>Path or host</th><th class="n">Sessions</th><th class="n">Times</th></tr></thead><tbody id="wanted"></tbody></table></div><p class="muted">Candidates for new bait. N stands for any number.</p></section>
 <section class="panel mid"><h2>Clients seen</h2><div class="scroll" tabindex="0"><table><thead><tr><th>Client, as declared</th><th class="n">Sessions</th><th class="n">Requests</th><th class="n">First seen</th></tr></thead><tbody id="tools"></tbody></table></div></section>
 </div>
-<p class="muted">Estimated tokens: text served at 4 bytes a token plus 150 per request, leaving out 404 and 429 answers. It is a rough guide: scripted requests may never reach a model, and context a model re-reads each turn is not counted.</p>
+<p class="muted">Estimated tokens: what the visitor's model has read and written, including the conversation that an agent sends again with every step. A step is a visit to a host, or a return to it after more than 3 seconds. The higher number is the estimate, the lower one is 25% less. The rate comes from one measured agent, so others can lie outside the range, and a script that runs through many hosts, or waits more than 3 seconds between requests, counts for too much. Only visitors who used a bait have a figure. The cost goes from the lower number at $1 a million to the higher one at $5. Conversation that is sent again is often billed at a fraction of the price, so the real bill can be much lower, and a plain script pays nothing. Time kept busy is for the same visitors and leaves out every pause of more than ten minutes. Two addresses used at once count their time twice, while a visitor who keeps changing address gets figures that are too low.</p>
 </main><script src="/map.js"></script><script src="/client.js"></script></body></html>
