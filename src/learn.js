@@ -9,8 +9,18 @@ import { unescaped } from './traces.js';
 // whoever sends the text also chooses how long the search takes.
 const READ = 16384;
 const LOOKUP = /\$\{(?:(?:jndi|lower|upper|env):|::-)/i;
+// A comment stands for a space, which sqlmap and others use to get past a filter. "2 or 3
+// pallets" and "sleep well" are no attack: after the or there has to be a comparison, or the
+// quote before it has closed a text.
+const GAP = '(?:\\s|/\\*[^*]{0,40}\\*/)', VALUE = `(?:\\d{1,12}|['"][^'"]{0,40}['"]?|(?:true|null)\\b|\\w{1,20}\\()`;
+const SQL = new RegExp([
+  `(?:['")]|\\b\\d{1,12})${GAP}{0,9}(?:or|and|xor|\\|\\||&&)(?:${GAP}{1,9}not)?${GAP}{0,9}\\(?${VALUE}${GAP}{0,9}(?:[=<>]|!=|(?:like|between|in|is)\\b)`,
+  `['"]\\)?${GAP}{0,9}(?:or|and)${GAP}{1,9}(?:\\d|true\\b)`, `(?:['")]|\\b\\d{1,12})${GAP}{1,9}(?:or|and)${GAP}{1,9}\\(?(?:(?:select|exists|case)\\b|(?:ascii|substr|substring|mid|ord|char|length|version|database|user)\\()`,
+  `union${GAP}{1,9}(?:(?:all|distinct)${GAP}{1,9})?select\\b`, `(?:['")]|\\d)${GAP}{0,9}(?:order|group)${GAP}{1,9}by${GAP}{1,9}\\d`,
+  `\\b(?:sleep|benchmark|pg_sleep|extractvalue|updatexml|load_file)\\s{0,9}\\(`, `waitfor${GAP}{1,9}delay\\b`, `'\\s{0,9}(?:--|;|#)`, 'information_schema', '\\bxp_cmdshell\\b', '\\binto\\s{1,9}(?:out|dump)file\\b',
+].join('|'), 'i');
 const TECHNIQUES = [
-  ['SQL injection', /('|"|\b\d+)\s*(or|and)\s+['"\d(]|union\s+(all\s+)?select|(sleep|benchmark|pg_sleep|waitfor delay)\s*[( ]|'\s*(--|;|#)|information_schema/i],
+  ['SQL injection', SQL],
   ['Path traversal', /\.\.[/\\]|\/etc\/(passwd|shadow|hosts)|c:\\windows|php:\/\/filter/i],
   ['Command injection', /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/i],
   ['Cross-site scripting', /<script|<svg|<img[^>]{1,200}?\bon\w{1,20}=|javascript:|onerror\s*=/i],
