@@ -148,4 +148,40 @@ const SHOP = {
   invoice: (a, b) => `Commission, pick-up points ${a} and ${b}`, register: 'Accounts are made in the app and not on this site.',
 };
 
-export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP };
+// Promises nothing to a real person who comes by: no contracts, and no power cuts are
+// reported or announced here. A request names what is connected and never a person.
+const ENERGY = {
+  headline: 'Electricity for shops, farms and workshops', intro: 'Green power and smart meters for small businesses in 14 countries, connected by 380 partner installers. Requests come from partner installers only: no contracts are made and no power cuts are reported on this site.',
+  services: ['Connection requests from partner installers', 'Smart meters', 'Charging points', 'Solar feed-in'],
+  teams: ['Grid', 'Metering', 'Billing', 'Platform', 'Trading', 'Data', 'Support', 'Integrations', 'Crews'],
+  systems: ['billing', 'metering', 'connection', 'forecast', 'substation', 'invoicing', 'balancing', 'ledger', 'feedin', 'partner', 'tariff', 'fieldwork'],
+  themes: {
+    cards: { tease: ['The card vault for the settlement run', 'Stored cards of the charging accounts'] },
+    signing: { tease: ['The signing keys for the meter gateways', 'The release notary and its key store'] },
+    customers: { words: ['crm', 'contracts', 'installers', 'leads'], tease: ['The full installer export', 'Contract prices of the ten largest installers'], record: (w, l, n) => ({ segment: w.pick(['solar', 'heat pumps', 'charging', 'general electrics'], l, 'seg', n), rows: 20 + w.int(180, l, 'rows', n), columns: ['installer', 'contact', 'phone', 'contract_value', 'discount'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['installer-app', 'meter-reader', 'gateway-fw', 'updater'],
+  lookup: { path: '/connections', title: 'Connection status', file: 'connections' }, ref: 'GL', item: 'connection', type: 'Connection', api: 'Send connection requests and follow them from your own planning software.',
+  // The power fits the thing: a heat pump never asks for as much as a workshop.
+  record: (w, label, id) => {
+    const kind = w.pick(['heat pump', 'charging point', 'solar roof', 'workshop'], label, 'kd', id);
+    const capacity_kw = kind === 'charging point' ? w.pick([11, 22], label, 'kw', id) : kind === 'heat pump' ? 4 + w.int(13, label, 'kw', id) : kind === 'solar roof' ? 5 + w.int(26, label, 'kw', id) : 30 + 5 * w.int(30, label, 'kw', id);
+    return { status: w.pick(['received', 'approved', 'on_hold', 'connected'], label, 'st', id), kind, site: w.city(label, 'si', id), capacity_kw, phases: 3 };
+  },
+  line: (r) => `${r.kind} in ${r.site}`, columns: ['kind', 'capacity_kw'],
+  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  course: { steps: [['received', 12, 120], ['approved', 48, 400]], held: ['on_hold', 24, 200], end: 'connected' },
+  news: ['New charging points in', 'Meter exchange begins in', 'Feed-in statements change for', 'Connection forms change for'], newsEnd: 'Requests already sent are not affected.',
+  // Nobody shall read here where urgent cases are taken, or that the power was off.
+  unsaid: ['Holiday times in', 'Interruption resolved in'],
+  papers: ['Invoice', 'Connection approval', 'Meter protocol', 'Feed-in statement'], paper: (city, n, ref) => `Belongs to connection ${ref}.`,
+  sites: ['depot', 'office', 'control room', 'data centre'], managers: 'depot-managers',
+  people: 'Contracts of the depot managers', peopleStory: 'the contracts for the depot managers are signed.',
+  daily: { words: ['meeting', 'lunch', 'holiday', 'meters'], subject: ['Meter exchange times next week', 'Ladder inspection', 'Parking during the works'] },
+  dailyStory: (town, who, sys) => [`the last pick-up of meters in ${town} moves to 16:30 from next week. Crews that come later get theirs the next morning. Please tell the crews, last time only half of them knew.`, `the inspection of the ladders is on Tuesday. Two of them in ${town} have no papers. ${who} is looking for them in the archive of ${sys}.`],
+  accounts: ['operations', 'payroll', 'grid fees', 'treasury'], payees: ['Cables', 'Meters', 'Transformers', 'Vehicle Leasing'],
+  client: 'installer', clients: ['Solar', 'Electrics', 'Heating', 'Charging'], buyers: ['Bakeries', 'Farms', 'Workshops', 'Retail'], billed: ['Solar', 'Electrics', 'Heating', 'Retail', 'Charging'],
+  invoice: (a, b) => `Meter services, depots ${a} and ${b}`, register: 'Accounts are for partner installers and are opened by your contact at the depot.',
+};
+
+export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP, energy: ENERGY };
