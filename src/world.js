@@ -35,8 +35,9 @@ export function makeWorld(seed, cfg) {
   const profile = PROFILES[cfg.profile];
   const THEMES = Object.fromEntries(Object.entries(SUBJECTS).map(([k, t]) => [k, { ...t, ...profile.themes[k] }]));
   const base = cfg.domain;
-  // Off by default, since it gives every host another name: see company.js.
-  const company = cfg.compact ? makeCompany(seed, THEME_KEYS, TOWNS, cfg.languages.map((l) => LANGUAGES[l])) : null;
+  // Only the compact network has its own site codes. Existing profiles keep their usual towns.
+  const towns = profile.campuses?.map(([, town]) => town) ?? (cfg.compact ? TOWNS : CITIES);
+  const company = cfg.compact ? makeCompany(seed, THEME_KEYS, towns, cfg.languages.map((l) => LANGUAGES[l]), profile.campuses) : null;
   // The website can live on a name of its own, when another one is at the root.
   const front = cfg.portal ? `${cfg.portal}.${base}` : base;
   const epoch = Date.parse(cfg.epoch);
@@ -239,7 +240,7 @@ export function makeWorld(seed, cfg) {
   }
   // The first part of the key is the host: half of its systems carry its theme.
   const system = (...key) => `${chance(0.5, 'themed', ...key) ? pick(THEMES[theme(key[0])].words, 'tw', ...key) : pick(profile.systems, 'sys', ...key)}-${pick(PARTS, 'part', ...key)}`;
-  const city = (...key) => pick(company ? TOWNS : CITIES, 'city', ...key);
+  const city = (...key) => pick(towns, 'city', ...key);
 
   // Reversible ids: the index can be read back, and a made-up id fails. In a company
   // of real size the ids of neighbours have nothing in common either.

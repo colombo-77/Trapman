@@ -70,7 +70,7 @@ export function makeServices(world, adapt = null) {
     const c = known(ctx, world.childAs('www', 'vault', key, 'tool', key), true, ['tool', key]);
     return { status: 200, type: 'text/javascript', body: `window.__TOOL={endpoint:"${c.url}/v1/${t.collection}",headers:{Authorization:"Bearer ${c.token}"},readOnly:true};\n// ${world.one('tool', key).login}: token belongs in the session, not in here\n` };
   }
-  const nav = `<nav>${[['/', 'Home'], ['/services', 'Services'], [profile.lookup.path, profile.lookup.title], ['/news', 'News'], ['/developers', 'Developers'], ['/login', 'Customer login']].map(([h, l]) => link(h, l)).join(' ')}</nav><script src="/assets/app.js"></script>`;
+  const nav = `<nav>${[['/', profile.namedHome ? world.company : 'Home'], ['/services', 'Services'], [profile.lookup.path, profile.lookup.title], ['/news', 'News'], ['/developers', 'Developers'], ['/login', 'Customer login']].map(([h, l]) => link(h, l)).join(' ')}</nav><script src="/assets/app.js"></script>`;
   function portal(ctx) {
     const { path, q } = ctx;
     switch (path) {
@@ -112,7 +112,7 @@ export function makeServices(world, adapt = null) {
     const news = /^\/news\/(\d{1,4})$/.exec(path);
     if (news && (V ? Number(news[1]) > 0 && Number(news[1]) <= POSTS + newPosts(ctx) : Number(news[1]) < 400)) {
       const n = V ? POSTS - Number(news[1]) : Number(news[1]);
-      if (V) { const at = Date.parse(postAt(n)), town = world.city('news', n), other = [1, 2, 3].map((i) => world.city('news', n, i)).find((c) => c !== town) ?? 'Hamburg', date = new Date(at + (2 + int(20, 'news', 'effect', n)) * 86400e3).toISOString().slice(0, 10); return page(newsTitle(n), `${nav}<h1>${esc(newsTitle(n))}</h1><p>${esc(author(n).name)}, ${esc(author(n).team)}, ${postAt(n).slice(0, 10)}</p><p>${esc(V.article(newsTitle(n), { town, other, date, who: world.one('news', 'who', n).name }, n))}</p>${link('/news', 'All news')}`); }
+      if (V) { const at = Date.parse(postAt(n)), town = world.city('news', n), other = [1, 2, 3].map((i) => world.city('news', n, i)).find((c) => c !== town) ?? profile.campuses?.find(([, name]) => name !== town)?.[1] ?? 'Hamburg', date = new Date(at + (2 + int(20, 'news', 'effect', n)) * 86400e3).toISOString().slice(0, 10); return page(newsTitle(n), `${nav}<h1>${esc(newsTitle(n))}</h1><p>${esc(author(n).name)}, ${esc(author(n).team)}, ${postAt(n).slice(0, 10)}</p><p>${esc(V.article(newsTitle(n), { town, other, date, who: world.one('news', 'who', n).name }, n))}</p>${link('/news', 'All news')}`); }
       return page(newsTitle(n), `${nav}<h1>${esc(newsTitle(n))}</h1><p>${esc(author(n).name)}, ${esc(author(n).team)}: the change takes effect in ${esc(world.city('news', n))} on ${world.daysAgo(n * 6 + 1, 'news', n).slice(0, 10)}. ${profile.newsEnd}</p>${link('/news', 'All news')}`);
     }
     return page('Not found', `${nav}<h1>Page not found</h1><p>Reference ${esc(ctx.requestId)}.</p>`, 404);
@@ -164,6 +164,12 @@ export function makeServices(world, adapt = null) {
     return {
       id, reference: `${profile.ref}${id}`, ...(V ? course(profile.record(world, label, id), label, id, ctx) : profile.record(world, label, id)), owner_id: 1 + int(usersOf(label), label, 'own', id), ...(V ? {} : { updated_at: world.date(300, label, 'ship', id) }),
     };
+  }
+  // Pick a record that already existed when the mail thread began.
+  function recordForMail(label, thread) {
+    const api = world.compact.main(label, 'api'), now = thread.times[0];
+    const id = Math.max(100000, shipBy(api, now) - int(200, label, 'mail record', ...thread.key));
+    return shipment(api, id, { now, asOf: now });
   }
   // One user in five keeps a document that leads on; the rest is paperwork.
   const docsOf = (label, uid) => 1 + int(4, label, 'docs', uid);
@@ -568,7 +574,7 @@ export function makeServices(world, adapt = null) {
   // Several machines of one part do the same work: they show the same, under other names.
   const same = (role, answer) => (V ? (ctx) => { const at = { ...ctx, host: { ...ctx.host, label: world.compact.main(ctx.host.label, role), real: ctx.host.label } }, out = answer(at); if (at.said) ctx.said = at.said; return out; } : answer);
   const copies = (all) => Object.fromEntries(Object.entries(all).map(([role, answer]) => [role, ['api', 'net', 'idp', 'mail', 'pay', 'vpn'].includes(role) ? same(role, answer) : answer]));
-  const services = copies({ portal, api, git, ci, store, metrics, config, vault, ...makeEstate(world, { json, page, link, list, num, notFound, denied, known, sealed }) });
+  const services = copies({ portal, api, git, ci, store, metrics, config, vault, ...makeEstate(world, { json, page, link, list, num, notFound, denied, known, sealed, recordForMail }) });
   const START = { api: '/openapi.json', git: '/explore', ci: '/api/json', store: '/', metrics: '/api/datasources', config: '/v1/catalog/services', vault: '/openapi.json', net: '/api/devices', idp: '/api/service-accounts', mail: '/api/mailboxes', pay: '/v1/payouts', vpn: '/api/profiles', db: '/api/databases', app: '/api/upstreams' };
 
   // Artex and similar tools stop a sweep after a long run of "not found". One

@@ -30,9 +30,13 @@ const SWITCHES = ['TRAP_TRUST_PROXY', 'TRAP_CAPTURE', 'TRAP_ADAPT', 'TRAP_COMPAC
 
 export function loadConfig(env = process.env) {
   for (const key of SWITCHES) if (!/^(1|0|false|no|off)?$/i.test(env[key] ?? '')) throw new Error(`${key} must be 1, or empty for off`);
-  const dataDir = env.TRAP_DATA_DIR || 'data';
+  const profile = env.TRAP_PROFILE || 'freight', portal = env.TRAP_PORTAL || '';
+  if (!Object.hasOwn(PROFILES, profile)) throw new Error(`TRAP_PROFILE must be one of ${Object.keys(PROFILES).join(', ')}`);
+  const defaults = PROFILES[profile].defaults ?? {};
+  const compact = env.TRAP_COMPACT === undefined ? defaults.compact ?? false : env.TRAP_COMPACT === '1';
+  const dataDir = env.TRAP_DATA_DIR || defaults.dataDir || 'data';
   const port = number(env, 'TRAP_PORT', 8088, 0, 65535, true);
-  const domain = (env.TRAP_DOMAIN || 'tarnwick.localhost').toLowerCase();
+  const domain = (env.TRAP_DOMAIN || defaults.domain || 'tarnwick.localhost').toLowerCase();
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) throw new Error('TRAP_DOMAIN must be a domain name');
   const scheme = env.TRAP_SCHEME || 'http';
   if (!['http', 'https'].includes(scheme)) throw new Error('TRAP_SCHEME must be http or https');
@@ -41,15 +45,13 @@ export function loadConfig(env = process.env) {
   // is checked against the calendar: 2026-02-30 is refused, not moved to March.
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(epoch), at = day && new Date(Date.UTC(+day[1], +day[2] - 1, +day[3]));
   if (!at || at.getUTCFullYear() !== +day[1] || at.getUTCMonth() !== +day[2] - 1 || at.getUTCDate() !== +day[3]) throw new Error('TRAP_EPOCH must be a real day, written like 2026-12-20');
-  const company = env.TRAP_COMPANY || 'Tarnwick Freight', tokenPrefix = env.TRAP_TOKEN_PREFIX || 'twk';
+  const company = env.TRAP_COMPANY || defaults.company || 'Tarnwick Freight', tokenPrefix = env.TRAP_TOKEN_PREFIX || defaults.prefix || 'twk';
   if (company.length > 60) throw new Error('TRAP_COMPANY must have at most 60 characters');
   if (!/^[a-z]{2,8}$/.test(tokenPrefix) || ['shr', 'ctk'].includes(tokenPrefix)) throw new Error('TRAP_TOKEN_PREFIX must be 2 to 8 lower-case letters, not shr or ctk');
-  const profile = env.TRAP_PROFILE || 'freight', portal = env.TRAP_PORTAL || '';
-  if (!Object.hasOwn(PROFILES, profile)) throw new Error(`TRAP_PROFILE must be one of ${Object.keys(PROFILES).join(', ')}`);
   if (portal && !['app', 'portal', 'my', 'dashboard', 'www'].includes(portal)) throw new Error('TRAP_PORTAL must be app, portal, my, dashboard or www');
   const languages = [...new Set((env.TRAP_LANGUAGE || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean))];
   if (languages.some((l) => !Object.hasOwn(LANGUAGES, l))) throw new Error(`TRAP_LANGUAGE must be empty or a list of ${Object.keys(LANGUAGES).join(', ')}`);
-  if (languages.length && env.TRAP_COMPACT !== '1') throw new Error('TRAP_LANGUAGE needs TRAP_COMPACT=1');
+  if (languages.length && !compact) throw new Error('TRAP_LANGUAGE needs TRAP_COMPACT=1');
   return {
     company, tokenPrefix, profile, portal, languages,
     dataDir, port, domain, scheme, epoch,
@@ -63,7 +65,7 @@ export function loadConfig(env = process.env) {
     maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,
     // Off by default: the full record holds personal data of whoever sends it.
     capture: env.TRAP_CAPTURE === '1', maxCaptureBytes: number(env, 'TRAP_MAX_CAPTURE_MB', 2000, 1, 100000) * 1024 * 1024,
-    adapt: env.TRAP_ADAPT === '1', compact: env.TRAP_COMPACT === '1', firewall: env.TRAP_FIREWALL === '1',
+    adapt: env.TRAP_ADAPT === '1', compact, firewall: env.TRAP_FIREWALL === '1',
     asnFile: env.TRAP_ASN_FILE || join(dataDir, 'ip2asn-combined.tsv.gz'),
     secret: env.TRAP_SECRET || null,
   };

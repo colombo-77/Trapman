@@ -148,4 +148,75 @@ const SHOP = {
   invoice: (a, b) => `Commission, pick-up points ${a} and ${b}`, register: 'Accounts are made in the app and not on this site.',
 };
 
-export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP };
+// Credit is assessed one unit at a time. A unit in the archive always maps to the
+// same current unit, even when two different applications mention it.
+const PATHWAYS = [
+  ['IT', 'Information Technology', 'Information Technology', 'Computing'],
+  ['BD', 'Building Design', 'Construction Management', 'Built Environment'],
+  ['DS', 'Visual Design', 'Communication Design', 'Design'],
+  ['BS', 'Business', 'Business', 'Business'],
+  ['HS', 'Community Services', 'Human Services', 'Community Health'],
+  ['EV', 'Land Management', 'Environmental Science', 'Environment'],
+  ['HT', 'Hospitality Management', 'Hospitality and Tourism', 'Hospitality'],
+  ['EN', 'Engineering Studies', 'Engineering Technology', 'Engineering'],
+];
+
+const EDUCATION = {
+  defaults: { company: 'Maven Institute of Applied Technology', domain: 'miat.localhost', prefix: 'miat', compact: true, dataDir: 'data/education' },
+  namedHome: true,
+  campuses: [['wtq', 'Wattle Quay'], ['bbr', 'Bellbark Rise'], ['tlm', 'Tallowmere'], ['lsp', 'Larkspur Bend'], ['bsi', 'Banksia Inlet'], ['srk', 'Sorrell Creek']],
+  headline: 'From diploma to degree',
+  intro: 'Vocational training and higher education across our state, from city campuses to regional workshops and online study. Partner colleges can check credit transfer applications here. This site does not accept enrolments, payments or transcripts.',
+  services: ['Credit transfers', 'Vocational courses and degrees', 'Industry placements', 'Applied research'],
+  teams: ['Admissions', 'Student Services', 'Academic Records', 'Placements', 'Research', 'Platform', 'Data', 'Support', 'Integrations'],
+  systems: ['admissions', 'enrolment', 'timetable', 'archive', 'learning', 'placements', 'library', 'ledger', 'awards', 'credit', 'research', 'campus'],
+  themes: {
+    cards: { tease: ['The card vault for the settlement run', 'Stored cards of the partner colleges'] },
+    signing: { tease: ['The signing keys for the timetable app', 'The release notary and its key store'] },
+    customers: { words: ['partners', 'contracts', 'colleges', 'agreements'], tease: ['The partner college register', 'Funding agreements for the placement programme'],
+      record: (w, l, n) => ({ segment: w.pick(['training partners', 'placement hosts', 'research partners'], l, 'seg', n), rows: 20 + w.int(220, l, 'rows', n), columns: ['organisation', 'region', 'agreement', 'expiry'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['timetable', 'library-kiosk', 'unit-catalogue', 'campus-map'],
+  lookup: { path: '/applications', title: 'Credit transfer status', file: 'applications' },
+  ref: 'CT', item: 'application', type: 'Application', api: 'Track credit transfers from a partner college by application reference.',
+  record: (w, label, id) => {
+    const [code, diploma, degree, faculty] = w.pick(PATHWAYS, label, 'pathway', id);
+    const unit = 1 + w.int(12, label, 'unit', id);
+    return {
+      status: w.pick(['received', 'assessing', 'awaiting_evidence', 'closed'], label, 'st', id),
+      faculty, campus: w.city(label, 'campus', id),
+      from_course: `Diploma of ${diploma}`, to_course: `Bachelor of ${degree}`,
+      archived_unit: `${code}-${100 + unit}`, current_unit: `${code}A${200 + unit}`,
+    };
+  },
+  line: (r) => `${r.from_course} to ${r.to_course} at ${r.campus} (${r.archived_unit} to ${r.current_unit})`,
+  columns: ['archived_unit', 'current_unit'],
+  course: { steps: [['received', 4, 48], ['assessing', 24, 120]], held: ['awaiting_evidence', 24, 240], end: 'closed' },
+  news: ['Credit review sessions in', 'Archive move in', 'New placement desk in', 'Workshop bookings in'],
+  newsEnd: 'Existing application references remain valid.', unsaid: ['Test payments from', 'Holiday times in'],
+  papers: ['Application summary', 'Unit comparison', 'Evidence checklist', 'Archive extract'],
+  paper: (city, n, ref) => `Credit transfer ${ref}. Match the archived unit code against the current handbook.`,
+  sites: ['campus', 'learning centre', 'training centre', 'workshop'], managers: 'campus-managers',
+  people: 'Secondments for the campus managers', peopleStory: 'the secondment letters for the campus managers are ready.',
+  daily: { words: ['units', 'transcript', 'credit', 'timetable'], subject: ['Old unit codes', 'Credit transfer records', 'Timetable change'] },
+  dailyStory: (town, who, sys) => [
+    `the archive in ${town} still lists the old unit codes. ${who} has put the comparison sheet in ${sys}.`,
+    `the new timetable for ${town} includes units already completed in the diploma. Can ${who} check the credit transfer list?`,
+  ],
+  // Only historical facts appear in the thread. A later decision can change the status.
+  correspondence: (r) => ({
+    subject: `Credit transfer ${r.reference} at ${r.campus}`,
+    lines: [
+      `the diploma transcript lists ${r.archived_unit}. Does the new handbook still use that code for ${r.to_course}?`,
+      `the handbook lists ${r.current_unit}. Can you check the archived course title as well?`,
+      `it is ${r.from_course}. I have added the old outline to the file for ${r.reference}.`,
+      `thanks. The ${r.faculty} team can compare the two outlines now.`,
+      `I have linked both codes in the register so the next import keeps the original reference.`,
+    ],
+  }),
+  accounts: ['operations', 'payroll', 'research grants', 'scholarships'], payees: ['Books', 'Equipment', 'Training', 'Printing'],
+  client: 'college', clients: ['Training', 'Skills', 'Learning', 'College'], buyers: ['Training', 'Education', 'Research', 'Industry'], billed: ['Training', 'Skills', 'Learning', 'College'],
+  invoice: (a, b) => `Workshop hire for partner colleges in ${a} and ${b}`, register: 'Partner accounts are issued by Academic Records. Student enrolments are handled separately.',
+};
+
+export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP, education: EDUCATION };
