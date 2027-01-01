@@ -1,4 +1,4 @@
-import { appendFile, chmod, mkdir, stat } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, open, stat } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -63,6 +63,7 @@ class Stats {
       if (gap > 0 && gap <= AWAY) s.busy += gap;
       if (gap >= THINK_MIN && gap <= THINK_MAX) s.thinks++; else if (gap < THINK_MIN) s.quick++;
     }
+    s.first = Math.min(s.first, ev.ts);
     s.last = Math.max(s.last, ev.ts); s.requests += 1 + (ev.more || 0); s.limited += ev.more || 0; s.bytes += ev.bytes;
     const tool = toolOf(ev.ua);
     s.tools.set(tool, (s.tools.get(tool) || 0) + 1);
@@ -232,9 +233,13 @@ class Stats {
     const m = /^(.*?)(\d{1,9})(-\d)?$/.exec(ev.path);
     const now = ev.id !== undefined ? [`${ev.host}${ev.path}?`, ev.id] : m ? [`${ev.host}${m[1]}`, Number(m[2])] : null;
     if (now) {
-      if (s.lastId && s.lastId[0] === now[0] && Math.abs(now[1] - s.lastId[1]) === 1) s.walk++; else if (!s.lastId || s.lastId[0] !== now[0]) s.walk = 0;
+      const step = s.lastId?.[0] === now[0] ? Math.abs(now[1] - s.lastId[1]) : null;
+      // The same record may be requested twice, for example once with HEAD and once with GET.
+      if (step === 1) {
+        s.walk++;
+        if (s.walk >= 4) found.push('ID walking');
+      } else if (step !== 0) s.walk = 0;
       s.lastId = now;
-      if (s.walk >= 4) found.push('ID walking');
     }
     for (const t of found) { k.note(k.techniques, t, ev.ts, s.traits, { example: at }); s.techniques.set(t, (s.techniques.get(t) || 0) + 1); }
     k.note(k.tools, tool, ev.ts, s.traits);
@@ -301,7 +306,7 @@ class Stats {
       requests: sum('requests'), notFound: sum('notFound'), limited: sum('limited'), blocked: sum('blocked'), bytes: sum('bytes'),
       tokens: group.reduce((n, s) => n + Stats.tokens(s, group.some((o) => o.taken)), 0), depth: seen.reduce((n, [, h]) => Math.max(n, h.depth), 0),
       taken: Math.max(most('taken'), seen.filter(([l, h]) => h.auth && l !== 'api').length), visited: seen.length, revealed: hosts.size,
-      theme: latest.theme, verdict: verdicts.find((v) => v === 'Probably Artex') || verdicts.find((v) => v === 'Probably an AI agent') || verdicts[group.indexOf(busiest)],
+      theme: latest.theme, verdict: verdicts.find((v) => v === 'Probably Artex') || verdicts.find((v) => v === 'AI agent, or somebody by hand') || verdicts[group.indexOf(busiest)],
     };
   }
   // The level of the deepest host each address went to, whichever address of the
@@ -372,9 +377,14 @@ class Stats {
     };
     // Hosts of one kind that pile up behind the same one become a single circle, and
     // so do those behind them. The way to the deepest host always stays drawn.
+    // The worklist keeps a deep host chain from eating up the stack. A level's
+    // children go on the list when it is drawn, so they are drawn after the
+    // levels already waiting rather than straight away.
     const draw = (min) => {
       const nodes = new Map();
-      const split = (labels, up) => {
+      const work = [[kids.get(null) ?? [], null]];
+      for (let w = 0; w < work.length; w++) {
+        const [labels, up] = work[w];
         const kinds = new Map();
         for (const l of labels) {
           const e = seen.get(l), alone = deep.has(l) || (min === MAP_GROUP && !depths.get(l));
@@ -383,14 +393,21 @@ class Stats {
           kinds.get(kind).push(l);
         }
         for (const [kind, list] of kinds) {
-          if (list.length < min || deep.has(kind)) { for (const l of list) { nodes.set(l, host(l, up)); split(kids.get(l) ?? [], l); } continue; }
+          if (list.length < min || deep.has(kind)) {
+            for (const l of list) {
+              nodes.set(l, host(l, up));
+              const below = kids.get(l) ?? [];
+              if (below.length) work.push([below, l]);
+            }
+            continue;
+          }
           const all = list.map((l) => seen.get(l)).filter(Boolean), more = list.map((l) => unseen.get(l)).filter(Boolean);
           nodes.set(kind, { label: kind, up, depth: depths.get(list[0]) ?? 0, group: list.length, auth: !!all[0]?.auth, requests: all.reduce((n, e) => n + e.requests, 0), last: all.reduce((n, e) => Math.max(n, e.last), 0) || null, ways: [],
             more: more.reduce((n, u) => n + u.more, 0), names: more.flatMap((u) => u.names).slice(0, MAP_NAMES), hosts: [...list].sort((a, b) => (seen.get(b)?.last ?? 0) - (seen.get(a)?.last ?? 0)).slice(0, GROUP_HOSTS).map((l) => host(l, up)) });
-          split(list.flatMap((l) => kids.get(l) ?? []), kind);
+          const below = list.flatMap((l) => kids.get(l) ?? []);
+          if (below.length) work.push([below, kind]);
         }
-      };
-      split(kids.get(null) ?? [], null);
+      }
       return nodes;
     };
     // However many hosts there are, the map stays small: the more, the sooner they are grouped.
@@ -425,7 +442,9 @@ export class Telemetry {
     this.dir = dir; this.maxLogBytes = maxLogBytes;
     this.file = dir && join(dir, 'events.jsonl');
     this.logBytes = 0; this.logFull = false; this.logError = null;
-    this.queue = []; this.writing = null; this.missed = null;
+    this.torn = false; this.gaps = false; // half a line at the end; requests that are not in the log
+    this.queue = []; this.writing = null; this.missed = null; this.latest = 0;
+    this.hold = false; // a run is waiting for its turn to write
     this.reset([]);
   }
   reset(marks) {
@@ -448,22 +467,30 @@ export class Telemetry {
     if (!existsSync(this.file)) return;
     // It holds addresses of visitors: a log from an older version becomes private too.
     await chmod(this.file, 0o600).catch(() => {});
-    await endLine(this.file).catch((e) => { this.logError = e.code || String(e); });
+    await endLine(this.file).catch((e) => { this.logError = e.code || String(e); this.torn = true; });
     this.logBytes = (await stat(this.file)).size;
+    if (this.logBytes >= this.maxLogBytes) this.logFull = true;
     await this.replay(this.logBytes, this.restore);
   }
   async replay(end, also = null) {
     // Requests go on arriving while the file is read: they are added after it.
     this.missed = [];
-    const marks = [];
-    const next = new Telemetry({ dir: null, maxLogBytes: 0, origins: this.origins });
     try {
-      for await (const ev of this.lines(end)) if (ev.run) marks.push(ev.run);
-      next.reset(marks);
-      for await (const ev of this.lines(end)) { also?.(ev); if (ev.sid) next.apply(ev); }
-      for (const ev of this.missed) next.apply(ev);
-      ({ all: this.all, runs: this.runs, pauses: this.pauses } = next);
+      this.useReplay(await this.readLog(end, also));
     } finally { this.missed = null; }
+  }
+  async readLog(end, also, mark = null) {
+    const marks = [];
+    for await (const ev of this.lines(end)) if (ev.run) marks.push(ev.run);
+    if (mark) marks.push(mark);
+    const next = new Telemetry({ dir: null, maxLogBytes: 0, origins: this.origins });
+    next.reset(marks);
+    for await (const ev of this.lines(end)) { also?.(ev); if (ev.sid) next.apply(ev); }
+    return next;
+  }
+  useReplay(next) {
+    for (const ev of this.missed) next.apply(ev);
+    ({ all: this.all, runs: this.runs, pauses: this.pauses } = next);
   }
 
   record(of) {
@@ -471,20 +498,39 @@ export class Telemetry {
     const line = `${JSON.stringify(of)}\n`, ev = JSON.parse(line);
     this.apply(ev);
     this.missed?.push(ev);
-    if (this.file && this.logBytes + Buffer.byteLength(line) > this.maxLogBytes) { this.logFull = true; return; }
-    this.append(line);
+    if (!this.append(line)) this.gaps = true;
   }
+  fits(line) { return this.logBytes + Number(this.torn) + Buffer.byteLength(line) <= this.maxLogBytes; }
+  // The way into the log for everything but the mark of a run: nothing is queued past the limit.
   append(line) {
-    if (!this.file) return;
+    if (!this.file) return true;
+    if (!this.fits(line)) { this.logFull = true; return false; }
     this.logBytes += Buffer.byteLength(line);
     this.queue.push(line);
     this.writing ??= this.drain();
+    return true;
+  }
+  // What is in the file, and what is still on its way there.
+  async measure(batch = '') {
+    const size = await stat(this.file).then((s) => (s.isFile() ? s.size : 0), (e) => { if (e.code === 'ENOENT') return 0; throw e; });
+    this.logBytes = this.queue.reduce((n, line) => n + Buffer.byteLength(line), size + Buffer.byteLength(batch));
+    return size;
   }
   async drain() {
     await null;
-    while (this.queue.length) {
+    while (this.queue.length && !this.hold) {
       const batch = this.queue.splice(0).join('');
-      try { await appendFile(this.file, batch, { mode: 0o600 }); this.logError = null; } catch (e) { this.logError = e.code || String(e); }
+      try {
+        if (this.torn) { await endLine(this.file); await this.measure(batch); this.torn = false; }
+        await appendFile(this.file, batch, { mode: 0o600 });
+        this.logError = null;
+      } catch (e) {
+        this.logError = e.code || String(e);
+        this.gaps = true;
+        // What did not get to the disk takes no space there: the log goes on as soon as it can.
+        this.torn = await this.measure().catch(() => { this.logBytes -= Buffer.byteLength(batch); }) !== 0;
+        this.logFull = false;
+      }
     }
     this.writing = null;
   }
@@ -495,28 +541,79 @@ export class Telemetry {
       this.pauses.push({ from: ev.ts, quiet: ev.ts - last, ip: ev.ip });
       if (this.pauses.length > MAX_PAUSES) this.pauses.shift();
     }
+    this.latest = Math.max(this.latest, ev.ts);
     this.all.apply(ev);
     this.runs.findLast((r) => r.from <= ev.ts)?.stats.apply(ev);
   }
 
+  async writeRunMark(line) {
+    const data = Buffer.from(line);
+    this.logBytes += data.length;
+    let written = 0, error = null;
+    try {
+      if (this.torn) {
+        const added = await endLine(this.file);
+        this.logBytes += added;
+        this.torn = false;
+      }
+      const file = await open(this.file, 'a', 0o600);
+      try { ({ bytesWritten: written } = await file.write(data)); } finally { await file.close(); }
+    } catch (e) { error = e.code || String(e); }
+    this.logBytes -= data.length - written;
+    if (written) this.torn = written < data.length;
+    // The full JSON object is already readable even if only its newline is missing.
+    if (written < data.length - 1) {
+      this.logFull = false;
+      this.logError = error || 'Incomplete run marker';
+      throw new Error(`The log cannot be written: ${this.logError}`);
+    }
+    this.logError = error;
+  }
+
   // Starts a run now, or at an earlier moment that then splits what was counted.
+  // It counts only when its mark is in the log, so that a restart finds the same runs.
   async startRun({ name, from } = {}) {
     if (this.missed || this.starting) throw new Error('Another run is being started');
     if (this.runs.length >= MAX_RUNS) throw new Error(`There are ${MAX_RUNS} runs already`);
-    const now = Date.now(), past = from !== undefined && from !== null;
-    if (past && (!Number.isSafeInteger(from) || from < 1 || from > now)) throw new Error('The start must be in the past');
-    if (past && (this.logFull || !this.file)) throw new Error('Only possible while everything is in the log');
-    if (this.runs.some((r) => r.from === (past ? from : now))) throw new Error('A run starts at that moment already');
-    const mark = { id: `r${now.toString(36)}`, name: String(name || '').trim().slice(0, 60) || `Run ${this.runs.length + 1}`, from: past ? from : now };
-    this.append(`${JSON.stringify({ ts: now, run: mark })}\n`);
-    if (!past) { this.runs.push({ ...mark, stats: new Stats(this.origins, this.all) }); return mark; }
+    const past = from !== undefined && from !== null, lost = () => { if (past && (this.gaps || !this.file)) throw new Error('Only possible while everything is in the log'); };
+    if (past && (!Number.isSafeInteger(from) || from < 1 || from > Date.now())) throw new Error('The start must be in the past');
+    lost();
     this.starting = true;
+    // However many requests come in, a run that starts now waits for one write only. One in the past needs all of them in the file.
+    this.hold = !past;
     try {
       while (this.writing) await this.writing;
-      if (this.logError) throw new Error(`The log cannot be written: ${this.logError}`);
-      await this.replay(this.logBytes);
-    } finally { this.starting = false; }
-    return mark;
+      lost();
+      // A run that starts now starts here, not before the wait: what came in meanwhile is in the old one,
+      // also when it came in this very millisecond.
+      const now = Date.now(), mark = { id: `r${now.toString(36)}`, name: String(name || '').trim().slice(0, 60) || `Run ${this.runs.length + 1}`, from: past ? from : now + (this.latest === now) };
+      if (this.runs.some((r) => r.from === mark.from)) throw new Error('A run starts at that moment already');
+      const line = `${JSON.stringify({ ts: now, run: mark })}\n`;
+      this.missed = [];
+      const next = past ? await this.readLog(this.logBytes, null, mark) : null;
+      // Check requests from the replay before committing the new run to disk.
+      while (this.writing) await this.writing;
+      lost();
+      if (this.file && !this.fits(line)) throw new Error('The run does not fit in the event log');
+      if (!past) this.runs.push({ ...mark, stats: new Stats(this.origins, this.all) });
+      if (this.file) {
+        // Keep other writes queued until the outcome of the marker write is known.
+        this.hold = false;
+        const saved = this.writeRunMark(line);
+        this.writing = saved.catch(() => {}).then(() => this.drain());
+        try { await saved; } catch (e) { if (!past) this.dropRun(mark); throw e; }
+      }
+      if (past) this.useReplay(next);
+      return mark;
+    } finally {
+      this.missed = null; this.starting = this.hold = false;
+      if (this.queue.length) this.writing ??= this.drain();
+    }
+  }
+  // Its mark is not in the log: what it has counted belongs to the run before it.
+  dropRun(mark) {
+    this.runs = this.runs.filter((r) => r.id !== mark.id);
+    for (const ev of this.missed) if (ev.ts >= mark.from) this.runs.findLast((r) => r.from <= ev.ts)?.stats.apply(ev);
   }
 
   // 'all', the id of a run, or nothing for the newest run.

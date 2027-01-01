@@ -25,7 +25,7 @@ const NOT_HERE = /openapi|\/\.|\.[a-z]+$|health|\/login|\/shares\/|\/auth\//;
 export class Adapt {
   constructor({ world, on = false, times = {} }) {
     this.world = world; this.on = on; this.times = { ...TIMES, ...times };
-    this.write = () => {};
+    this.write = () => true;
     this.asked = new Map(); this.lastOpen = 0;
     this.seen = new Set(); this.pins = new Map();
     this.given = new Map(); this.used = new Set(); this.score = new Map();
@@ -46,7 +46,12 @@ export class Adapt {
     if (d.pin) { this.seen.add(d.pin); if (d.lean) this.pins.set(d.pin, d.lean); }
     if (d.lead) { this.leads.set(`${d.host} ${d.path}`, { ...d, ts }); this.lastLead = ts; }
   }
-  decide(d, ts) { this.apply(d, ts); this.write({ ts, adapt: d }); }
+  // A decision lives only when the log takes it: a page reads the same after a restart.
+  decide(d, ts) {
+    if (this.write({ ts, adapt: d }) === false) return false;
+    this.apply(d, ts);
+    return true;
+  }
 
   // Answers a request: every host that gives clues in it keeps them from now on.
   during(ts, answer) { this.asking = this.on ? ts : null; try { return answer(); } finally { this.asking = null; } }
@@ -54,10 +59,10 @@ export class Adapt {
   // Called before a host answers. What it is told now it keeps.
   enter(label, ts, logFull = false) {
     if (!this.on || this.seen.has(label) || this.seen.size >= MAX_HOSTS) return;
-    this.seen.add(label);
     const lean = this.lean();
     // Without a lean the request itself is the record, unless the log is full.
-    if (lean || logFull) this.decide({ pin: label, lean }, ts);
+    if ((lean || logFull) && !this.decide({ pin: label, lean }, ts)) return;
+    this.seen.add(label);
   }
 
   // The subject and the kind of bait that visitors take, compared with how often
@@ -84,8 +89,12 @@ export class Adapt {
     const { world } = this;
     if (ev.host) { if (this.seen.size < MAX_HOSTS) this.seen.add(ev.host); }
     else if (ev.name) {
-      const name = ev.name.toLowerCase().replace(/:\d+$/, '').slice(0, -world.base.length - 1);
-      if (NAMES.some((n) => n.name === name)) { const a = this.asked.get(name); if (a) a.count++; else this.asked.set(name, { count: 1, first: ev.ts }); }
+      const host = ev.name.toLowerCase().replace(/:\d+$/, '');
+      // A name of our own network only: another one that happens to be as long says nothing.
+      if (host.endsWith(`.${world.base}`)) {
+        const name = host.slice(0, -world.base.length - 1);
+        if (NAMES.some((n) => n.name === name)) { const a = this.asked.get(name); if (a) a.count++; else this.asked.set(name, { count: 1, first: ev.ts }); }
+      }
     }
     let v = this.visitors.get(ev.sid);
     if (!v) {
@@ -139,7 +148,7 @@ export class Adapt {
     const spot = [...v.pages].reverse().find(([key, times]) => times > 1 && free(key))?.[0] ?? ['api /v1/status', 'www /'].find(free);
     if (!spot) return;
     const [host, path] = spot.split(' ');
-    this.decide({ lead: n, host, path, to }, ev.ts);
+    if (!this.decide({ lead: n, host, path, to }, ev.ts)) return;
     v.since = ev.ts; v.requests = 0;
   }
 

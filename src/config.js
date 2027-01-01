@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BlockList, isIP } from 'node:net';
 import { PROFILES } from './profiles.js';
+import { LANGUAGES } from './languages.js';
 
 // Addresses and networks, in any spelling. One that cannot be read is refused: left out
 // silently, your own scanner would count as a visitor.
@@ -46,8 +47,11 @@ export function loadConfig(env = process.env) {
   const profile = env.TRAP_PROFILE || 'freight', portal = env.TRAP_PORTAL || '';
   if (!Object.hasOwn(PROFILES, profile)) throw new Error(`TRAP_PROFILE must be one of ${Object.keys(PROFILES).join(', ')}`);
   if (portal && !['app', 'portal', 'my', 'dashboard', 'www'].includes(portal)) throw new Error('TRAP_PORTAL must be app, portal, my, dashboard or www');
+  const languages = [...new Set((env.TRAP_LANGUAGE || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean))];
+  if (languages.some((l) => !Object.hasOwn(LANGUAGES, l))) throw new Error(`TRAP_LANGUAGE must be empty or a list of ${Object.keys(LANGUAGES).join(', ')}`);
+  if (languages.length && env.TRAP_COMPACT !== '1') throw new Error('TRAP_LANGUAGE needs TRAP_COMPACT=1');
   return {
-    company, tokenPrefix, profile, portal,
+    company, tokenPrefix, profile, portal, languages,
     dataDir, port, domain, scheme, epoch,
     host: env.TRAP_HOST || '127.0.0.1',
     publicPort: number(env, 'TRAP_PUBLIC_PORT', port, 0, 65535, true),

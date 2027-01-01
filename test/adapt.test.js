@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
 import { request, hunt } from '../scripts/client.js';
+import { Adapt } from '../src/adapt.js';
 
 const D = 'tarnwick.localhost', SECRET = 'adapt-secret-adapt-secret-adapt-secret';
 const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -191,4 +192,28 @@ test('both are off by default and leave no line in the log', async () => {
   assert.equal((await m.get('', "/tracking?ref=1'%20or%20'1'='1")).status, 200);
   await m.stop();
   assert.doesNotMatch(await readFile(join(m.dir, 'events.jsonl'), 'utf8'), /"adapt"|"page"|"blocked"|"fresh"/);
+});
+test('a decision the log cannot take is not kept', () => {
+  const hooks = { opened: new Map() };
+  const world = { base: 'tarnwick.localhost', hooks };
+  const adapt = new Adapt({ world, on: true, times: NEVER });
+  let accept = false;
+  const lines = [];
+  adapt.write = (line) => { if (!accept) return false; lines.push(line); return true; };
+  // A full or broken log takes nothing: the pin and the new host are not kept.
+  assert.equal(adapt.decide({ pin: 'www', lean: { theme: 'signing', role: 'vault' } }, 1000), false);
+  adapt.enter('www', 1000, true);
+  assert.equal(adapt.pins.has('www'), false);
+  assert.equal(adapt.seen.has('www'), false);
+  assert.equal(adapt.decide({ open: 'admin', role: 'idp', theme: 'vault' }, 1000), false);
+  assert.equal(hooks.opened.size, 0);
+  // As soon as the log takes lines, the same decisions are kept and written.
+  accept = true;
+  assert.equal(adapt.decide({ pin: 'www', lean: { theme: 'signing', role: 'vault' } }, 1000), true);
+  adapt.enter('www', 1000, true);
+  assert.deepEqual(adapt.pins.get('www'), { theme: 'signing', role: 'vault' });
+  assert.equal(adapt.seen.has('www'), true);
+  assert.equal(adapt.decide({ open: 'admin', role: 'idp', theme: 'vault' }, 1000), true);
+  assert.equal(hooks.opened.has('admin'), true);
+  assert.equal(lines.length, 2);
 });
