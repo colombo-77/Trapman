@@ -9,6 +9,7 @@ import { blockPage } from './firewall.js';
 import { makeCookie } from './cookie.js';
 import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
+import { drag } from './tarpit.js';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -196,6 +197,10 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     // their length are how a generated site is recognised.
     // Some machines are slower than others, and stay so.
     const pace = world.compact && host ? 0.15 + world.int(100, 'speed', host.label) / 100 : 1;
+    // Whoever has followed bait waits longer the deeper it is, if that is turned on.
+    const seen = cfg.tarpitMs > 0 && free && !out.skip && host ? telemetry.sessions.get(sid) : null;
+    const extra = seen ? drag({ max: cfg.tarpitMs, taken: seen.taken, depth: seen.depth, speed: world.int(100, 'drag', host.label) / 99, active, places: cfg.maxActive, mine: busy.get(clientKey(address(req))) || 0, share: cfg.maxActive / 5 }) : 0;
+    if (extra) await new Promise((r) => setTimeout(r, extra));
     if (cfg.delayMs > 0 && free) await new Promise((r) => setTimeout(r, 15 + (pace < 1 ? cfg.delayMs * pace * 0.4 : 0) + Math.random() * cfg.delayMs * pace));
     // In a company of real size every system has headers of its own, and the web server in front none.
     const own = v && host && !out.server ? world.tokens : null, html = /^text\/html/.test(out.type);
