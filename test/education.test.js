@@ -36,6 +36,14 @@ test('education has its own defaults and honours explicit settings', () => {
   assert.equal(loadConfig({}).compact, false);
 });
 
+test('explicit compact settings override the education default', () => {
+  for (const value of ['', '0', 'false', 'no', 'off']) {
+    assert.equal(loadConfig({ TRAP_PROFILE: 'education', TRAP_COMPACT: value }).compact, false);
+  }
+  assert.equal(loadConfig({ TRAP_PROFILE: 'education', TRAP_COMPACT: '1' }).compact, true);
+  assert.throws(() => loadConfig({ TRAP_PROFILE: 'education', TRAP_COMPACT: 'yes' }), /TRAP_COMPACT/);
+});
+
 for (const TRAP_COMPACT of ['0', '1']) test(`one application across the site, API and documents (compact ${TRAP_COMPACT})`, () => {
   const { read } = institute({ TRAP_COMPACT });
   const other = institute({ TRAP_COMPACT });

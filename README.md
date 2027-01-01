@@ -307,6 +307,23 @@ The profile defaults to `miat.localhost`, the prefix `miat`, a separate `data/ed
 mode with six campuses. The usual settings override these defaults. With `TRAP_COMPACT=0` the standard network layout stays in place.
 Only compact mode advances cases over time and links staff correspondence to application references.
 
+The defaults in the settings table above describe the freight profile. Education
+uses its own defaults unless a setting is explicitly supplied. Clear an existing
+`TRAP_DOMAIN`, `TRAP_COMPANY`, `TRAP_TOKEN_PREFIX` or `TRAP_DATA_DIR` override
+to use the education defaults. An explicitly empty `TRAP_COMPACT` turns compact
+mode off.
+
+To check the profile from the repository directory, run
+
+```bash
+node --test test/education.test.js
+```
+
+The tests cover both network layouts, configuration overrides, application
+status changes, campus and unit mappings, and correspondence across several
+seeds. The example reference is generated locally and its details depend on the
+secret. Keep that secret and dashboard tokens private.
+
 ## Trying it on your LAN
 
 Keep the maze on an isolated bridge or VLAN, with nothing else on it:
