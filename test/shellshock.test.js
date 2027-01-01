@@ -9,7 +9,7 @@ const of = ({ path = '/search', query = '', body = '', ua = 'x' }) => techniques
 const ask = (v) => `?q=${encodeURIComponent(v)}`;
 
 test('Shellshock is recognised in any header', async () => {
-  for (const v of ['() { :;}; /bin/bash -c "id"', '() { :; }; echo x', '() { ignored;};echo x', '() { _; } >_[$($())] { id; }', '(){:;};x']) for (const name of ['user-agent', 'referer', 'cookie', 'x-anything']) assert.deepEqual(headerAttacks({ [name]: v }), ['Shellshock'], v);
+  for (const v of ['() { :;}; /bin/bash -c "id"', '() { :; }; echo x', '() { ignored;};echo x', '() { test;};/usr/bin/id', "() { (a)=>\\' bash -c x", '() { _; } >_[$($())] { id; }', '(){:;};x']) for (const name of ['user-agent', 'referer', 'cookie', 'x-anything']) assert.deepEqual(headerAttacks({ [name]: v }), ['Shellshock'], v);
   assert.deepEqual(headerAttacks({ a: '() { :;}; x', b: '${jndi:ldap://x}' }), ['Log4Shell', 'Shellshock']);
   const app = await startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0' }), 'test-secret-test-secret-test-secret', { persist: false });
   try {
@@ -20,7 +20,7 @@ test('Shellshock is recognised in any header', async () => {
 
 test('ordinary headers and scripts are not taken for it', () => {
   assert.deepEqual(headerAttacks({ 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)', cookie: 'a=(); b={x}; c={;}', accept: 'text/html;q=0.9' }), []);
-  for (const q of ['f() { return 1; }', 'function () { x(); }', '() => {}']) assert.deepEqual(of({ query: ask(q) }), [], q);
+  for (const q of ['function(){return;}', '() { debugger; }', 'function(){return;};x()', 'function(){ stop; }; id = 3', 'function(){ stop; }; echo(1)', 'a(){_;}', 'f() { return 1; }', 'function () { x(); }', '() => {}']) { assert.ok(!of({ query: ask(q) }).includes('Shellshock'), q); assert.deepEqual(headerAttacks({ a: q }), [], q); }
 });
 
 test('the search stays quick, whatever is sent', () => {

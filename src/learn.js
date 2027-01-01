@@ -29,8 +29,10 @@ const TECHNIQUES = [
   ['Server-side request forgery', INNER],
   ['XML entity injection', /<!ENTITY|<!DOCTYPE[^>]{1,300}?SYSTEM/i],
   ['NoSQL injection', /\[\$(ne|gt|lt|regex|where|in)\]|"\$(ne|gt|lt|regex|where)"/i],
-  // A function definition where a shell expects a value: () { :;}; and () { _; } >_[$($())]
-  ['Shellshock', /\(\)\s{0,9}\{\s{0,9}[:_a-z]{0,9}\s{0,9};/i],
+  // A function definition where a shell expects a value, in the forms that are really sent:
+  // () { :;}; and () { _; } >_[$($())] and () { (a)=>\ and any name with a command behind it.
+  // JavaScript such as function(){return;} is none of them.
+  ['Shellshock', /\(\)\s{0,9}\{\s{0,9}(?::\s{0,9};|_\s{0,9};\s{0,9}\}\s{0,9}>_\[|\(a\)=>\\|[a-z]{1,12}\s{0,9};\s{0,9}\}\s{0,9};\s{0,9}(?:\/(?:usr\/)?bin\/|(?:echo|curl|wget|ping|bash|sh|cat|id|nc|sleep)\b(?!\s{0,9}[=(.])))/i],
 ];
 export const ATTACKS = new Set(TECHNIQUES.map(([name]) => name));
 const PATHS = [
