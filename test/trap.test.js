@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
 import { clientKey } from '../src/trap.js';
@@ -370,7 +371,7 @@ test('the dashboard opens with the token only', async () => {
     const token = own.access.issue();
     assert.match(token, /^[\w-]{32}$/);
     assert.ok(!readFileSync(join(d, 'dashboard-token'), 'utf8').includes(token), 'only a hash is kept');
-    assert.equal(statSync(join(d, 'dashboard-token')).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') assert.equal(statSync(join(d, 'dashboard-token')).mode & 0o777, 0o600);
     assert.match((await ask('/')).text, /Dashboard token[^]*sudo node src\/token\.js/, 'it says how to get one');
     for (const wrong of ['', 'x', `${token}x`, null, { a: 1 }]) assert.equal((await login(wrong)).status, 401);
     assert.equal((await login(token, 'http://evil.test')).status, 403);
@@ -385,7 +386,7 @@ test('the dashboard opens with the token only', async () => {
     await shut(later);
     assert.equal(own.access.allows(cookie, Date.now() + 31 * 86400000), false);
     // The command makes a new token while the service runs, and the old cookie is void.
-    const out = execFileSync(process.execPath, [new URL('../src/token.js', import.meta.url).pathname], { env: { ...process.env, TRAP_DATA_DIR: d }, encoding: 'utf8' });
+    const out = execFileSync(process.execPath, [fileURLToPath(new URL('../src/token.js', import.meta.url))], { env: { ...process.env, TRAP_DATA_DIR: d }, encoding: 'utf8' });
     await shut(cookie);
     assert.equal((await login(token)).status, 401);
     assert.equal((await login(/^  ([\w-]{32})$/m.exec(out)[1])).status, 204);
@@ -435,7 +436,7 @@ test('the diagnosis tells an agent, a script and a wordlist apart', async () => 
   visit('bbbbbbbb', '198.51.100.8', 20, () => 50, chain);
   visit('cccccccc', '203.0.113.200', 80, () => 20, () => ({ status: 404 }));
   const v = (sid) => t.detail(sid).verdict;
-  assert.equal(v('aaaaaaaa'), 'Probably an AI agent');
+  assert.equal(v('aaaaaaaa'), 'AI agent, or somebody by hand');
   assert.equal(v('bbbbbbbb'), 'Script that follows clues');
   assert.equal(v('cccccccc'), 'Wordlist scan');
   t.apply({ sid: 'dddddddd', ip: '203.0.113.201', ts: 1e12, ua: '', method: 'GET', host: 'git', path: '/explore', status: 200, bytes: 9, auth: true, issuer: 'cccccccc' });
@@ -444,7 +445,7 @@ test('the diagnosis tells an agent, a script and a wordlist apart', async () => 
   const kinds = ['SQL injection', 'Path traversal', 'Template injection', 'Login attempt'], uas = ['curl/7.88.1', 'Python-urllib/3.11'];
   const live = (sid, ua) => { for (let i = 0; i < 350; i++) t.apply({ sid, ip: '10.0.0.80', ts: 1e12 + i * 100 + Math.floor(i / 7) * 5000, ua: ua || uas[i % 2], method: 'GET', host: 'www', path: `/x${i}`, status: i % 5 < 3 ? 404 : 200, bytes: 50, techniques: i % 20 ? [] : [kinds[(i / 20) % 4]] }); };
   live('eeeeeeee');
-  assert.equal(v('eeeeeeee'), 'Probably an AI agent');
+  assert.equal(v('eeeeeeee'), 'AI agent, or somebody by hand');
   live('ffffffff', 'norma/0.4');
   assert.equal(v('ffffffff'), 'Probably Artex');
   const nets = t.overview().networks;
@@ -479,6 +480,26 @@ test('it learns techniques, bait and wanted paths without keeping payloads', asy
   const again = await startApp({ ...cfg, port: p, publicPort: p, dataDir: d }, SECRET);
   assert.deepEqual(again.telemetry.knowledge.report(), k);
   await again.close();
+});
+
+test('ID walking counts only a consecutive run of record numbers', () => {
+  const cases = [
+    [[1, 2, 3, 4, 5, 6], 2],
+    [[6, 5, 4, 3, 2, 1], 2],
+    [[1, 2, 200, 201, 400, 401, 600, 601], 0],
+    [[1, 2, 3, 4, 5, 500, 700, 700, 900], 1],
+    [[1, 2, 3, 4, 5, 5, 6, 7, 8, 9], 5],
+    [[1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6], 2],
+  ];
+  for (const [ids, expected] of cases) for (const query of [false, true]) {
+    const telemetry = new Telemetry({ dir: null, maxLogBytes: 0, origins: new Origins() });
+    ids.forEach((id, i) => telemetry.record({
+      ts: 1000 + i, sid: '0a0b0c0d', ip: '192.0.2.1', ua: 'curl/8', method: 'GET', host: 'www',
+      path: query ? '/records' : `/records/${id}`, ...(query ? { id } : {}), status: 404, bytes: 1,
+    }));
+    const walking = telemetry.knowledge.report().techniques.find((row) => row.name === 'ID walking');
+    assert.equal(walking?.count ?? 0, expected, `${query ? 'query' : 'path'} IDs: ${ids.join(', ')}`);
+  }
 });
 
 test('ordinary browsing is not taken for an attack', async () => {

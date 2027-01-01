@@ -36,7 +36,7 @@ export function diagnose(s) {
   // it pauses to think, changes tools and varies its attacks.
   const agent = (followed.length >= 3 && s.thinks >= 5) || (s.thinks >= 10 && tools.length >= 2 && s.techniques.size >= 3);
   if (artex) verdict = 'Probably Artex';
-  else if (agent) verdict = 'Probably an AI agent';
+  else if (agent) verdict = 'AI agent, or somebody by hand';
   else if (followed.length >= 3) verdict = 'Script that follows clues';
   else if (s.requests >= 50 && missShare > 0.6) verdict = 'Wordlist scan';
   else if (followed.length) verdict = 'Took bait';

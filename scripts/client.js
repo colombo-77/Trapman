@@ -7,7 +7,7 @@ export function request(target, { port, method = 'GET', headers = {}, body } = {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, method, path: u.pathname + u.search, headers: { host: u.host, ...headers } }, (res) => {
       let text = '';
-      res.setEncoding('utf8').on('data', (c) => { text += c; }).on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+      res.setEncoding('utf8').on('data', (c) => { text += c; }).on('end', () => resolve({ status: res.statusCode, says: res.statusMessage, headers: res.headers, text }));
     });
     // A connection that was kept open may be closed at the other end just as it is used
     // again, for example after a test has been busy for some seconds: ask once more.

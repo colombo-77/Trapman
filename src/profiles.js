@@ -83,4 +83,69 @@ const GAMES = {
   invoice: (a, b) => `Game keys, shops in ${a} and ${b}`, register: 'Accounts are for partner shops and are opened by your account manager.',
 };
 
-export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES };
+// Promises nothing to a real person who comes by: no patients, no emergencies, referrals
+// from practices only. A referral names a department and never a person.
+const HOSPITAL = {
+  headline: 'Planned care in our own clinics', intro: 'Diagnostics and planned surgery for 640 partner practices in 14 countries. Referrals come from partner practices only: there is no emergency department, and no appointments are made on this site.',
+  services: ['Referrals from partner practices', 'Imaging', 'Laboratory tests', 'Planned surgery'],
+  teams: ['Nursing', 'Radiology', 'Billing', 'Platform', 'Laboratory', 'Data', 'Support', 'Integrations', 'Pharmacy'],
+  systems: ['billing', 'referral', 'imaging', 'theatre', 'ward', 'invoicing', 'labresults', 'ledger', 'rostering', 'partner', 'formulary', 'scheduling'],
+  themes: {
+    cards: { tease: ['The card vault for the settlement run', 'Stored cards of the practice accounts'] },
+    signing: { tease: ['The signing keys for the ward app', 'The release notary and its key store'] },
+    customers: { words: ['crm', 'contracts', 'practices', 'leads'], tease: ['The full practice export', 'Contract prices of the ten largest practices'], record: (w, l, n) => ({ segment: w.pick(['group practices', 'specialists', 'general practice', 'insurers'], l, 'seg', n), rows: 40 + w.int(260, l, 'rows', n), columns: ['practice', 'contact', 'phone', 'contract_value', 'discount'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['ward-app', 'imaging-viewer', 'infusion-fw', 'updater'],
+  lookup: { path: '/referrals', title: 'Referral status', file: 'referrals' }, ref: 'RH', item: 'referral', type: 'Referral', api: 'Send referrals and follow them from your own practice system.',
+  record: (w, label, id) => ({
+    status: w.pick(['received', 'scheduled', 'on_hold', 'closed'], label, 'st', id), department: w.pick(['imaging', 'laboratory', 'orthopaedics', 'cardiology', 'eye surgery'], label, 'dp', id), site: w.city(label, 'si', id), priority: w.pick(['routine', 'routine', 'soon'], label, 'pr', id), attachments: w.int(9, label, 'at', id),
+  }),
+  line: (r) => `${r.department} in ${r.site}`, columns: ['department', 'site'],
+  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  course: { steps: [['received', 4, 60], ['scheduled', 48, 500]], held: ['on_hold', 12, 160], end: 'closed' },
+  news: ['New imaging rooms in', 'Laboratory times change in', 'Ward works in', 'Referral forms change for'], newsEnd: 'Referrals already sent are not affected.',
+  // Nobody shall read here where urgent cases are taken, or that a test is paid for.
+  unsaid: ['Holiday times in', 'Test payments from'],
+  papers: ['Invoice', 'Referral summary', 'Laboratory statement', 'Delivery note'], paper: (city, n, ref) => `Belongs to referral ${ref}.`,
+  sites: ['clinic', 'office', 'laboratory', 'data centre'], managers: 'clinic-managers',
+  people: 'Contracts of the clinic managers', peopleStory: 'the contracts for the clinic managers are signed.',
+  daily: { words: ['meeting', 'lunch', 'holiday', 'roster'], subject: ['Roster times next week', 'Infusion pump inspection', 'Parking during the works'] },
+  dailyStory: (town, who, sys) => [`the roster for ${town} closes at 16:30 from next week. Wishes that arrive later go into the next one. Please tell the wards, last time only half of them knew.`, `the inspection of the infusion pumps is on Tuesday. Two of them in ${town} have no papers. ${who} is looking for them in the archive of ${sys}.`],
+  accounts: ['operations', 'payroll', 'equipment leasing', 'treasury'], payees: ['Medical Supplies', 'Laundry', 'Catering', 'Imaging Services'],
+  client: 'practice', clients: ['Dental', 'Family Care', 'Eye Care', 'Sports Care'], buyers: ['Care', 'Health', 'Practices', 'Diagnostics'], billed: ['Dental', 'Family Care', 'Eye Care', 'Health', 'Sports Care'],
+  invoice: (a, b) => `Diagnostics, clinics ${a} and ${b}`, register: 'Accounts are for partner practices and are opened by your contact at the clinic.',
+};
+
+// Sells nothing to a real person who comes by: orders are taken in the app only.
+const SHOP = {
+  headline: 'Things for the home, delivered', intro: 'Lamps, kitchenware and textiles for households in 14 countries, with 260 pick-up points. Orders are taken in our app only: nothing is sold on this site.',
+  services: ['Home delivery', 'Pick-up points', 'Returns', 'Gift cards'],
+  teams: ['Buying', 'Fulfilment', 'Billing', 'Platform', 'Marketing', 'Data', 'Support', 'Integrations'],
+  systems: ['billing', 'basket', 'catalogue', 'picking', 'stock', 'invoicing', 'returns', 'ledger', 'voucher', 'partner', 'pricing', 'recommendation'],
+  themes: {
+    cards: { tease: ['The card vault for the settlement run', 'Stored cards of the customer accounts'] },
+    signing: { tease: ['The signing keys for the shop app', 'The release notary and its key store'] },
+    customers: { words: ['crm', 'contracts', 'suppliers', 'leads'], tease: ['The full customer export', 'Purchase prices of the ten largest suppliers'], record: (w, l, n) => ({ segment: w.pick(['regulars', 'new customers', 'newsletter', 'gift cards'], l, 'seg', n), rows: 400 + w.int(90000, l, 'rows', n), columns: ['name', 'email', 'phone', 'orders', 'voucher'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['shop-app', 'basket-sdk', 'scanner-fw', 'updater'],
+  lookup: { path: '/orders', title: 'Order status', file: 'orders' }, ref: 'HB', item: 'order', type: 'Order', api: 'For pick-up points: follow orders and report returns.',
+  // An article number and not a product name: LMP is a lamp. Each article has one price.
+  record: (w, label, id) => {
+    const article = `${w.pick(['LMP', 'KIT', 'TEX', 'BTH', 'GRD'], label, 'ar', id)}-${1000 + w.int(9000, label, 'an', id)}`, quantity = 1 + w.int(4, label, 'qt', id);
+    return { status: w.pick(['placed', 'packed', 'shipped', 'delivery_failed', 'delivered'], label, 'st', id), article, quantity, pickup: w.city(label, 'pu', id), total_eur: (quantity * (490 + 10 * w.int(1200, 'price', article))) / 100 };
+  },
+  line: (r) => `${r.quantity} of ${r.article} to ${r.pickup}`, columns: ['article', 'quantity'],
+  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  course: { steps: [['placed', 1, 30], ['packed', 2, 20], ['shipped', 12, 90]], held: ['delivery_failed', 6, 72], end: 'delivered' },
+  news: ['New pick-up point in', 'Delivery times change in', 'Returns desk moves in', 'Sale starts in'], newsEnd: 'Orders already placed are not affected.',
+  papers: ['Invoice', 'Packing list', 'Delivery note', 'Order confirmation'], paper: (city, n, ref) => `Belongs to order ${ref}.`,
+  sites: ['pick-up point', 'office', 'warehouse', 'data centre'], managers: 'shop-managers',
+  people: 'Contracts of the shop managers', peopleStory: 'the contracts for the shop managers are signed.',
+  daily: { words: ['meeting', 'lunch', 'holiday', 'returns'], subject: ['Packing times next week', 'Label printer inspection', 'Parking during the works'] },
+  dailyStory: (town, who, sys) => [`the last packing round in ${town} moves to 16:30 from next week. Orders that come later go out the next morning. Please tell the packers, last time only half of them knew.`, `the inspection of the label printers is on Tuesday. Two of them in ${town} have no papers. ${who} is looking for them in the archive of ${sys}.`],
+  accounts: ['operations', 'payroll', 'gift card float', 'treasury'], payees: ['Ceramics', 'Lighting', 'Textiles', 'Packaging'],
+  client: 'supplier', clients: ['Ceramics', 'Lighting', 'Textiles', 'Glass'], buyers: ['Trading', 'Living', 'Home', 'Retail'], billed: ['Ceramics', 'Lighting', 'Textiles', 'Retail', 'Glass'],
+  invoice: (a, b) => `Commission, pick-up points ${a} and ${b}`, register: 'Accounts are made in the app and not on this site.',
+};
+
+export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP };

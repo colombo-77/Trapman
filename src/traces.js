@@ -4,7 +4,10 @@ import { isIP } from 'node:net';
 // What a visitor gives away about itself. All of it is read from the requests
 // it sends: nothing is looked up, contacted or scanned. The other end is often
 // the hijacked machine of somebody who knows nothing of this.
-const CALLBACK = /(?:^|\.)(?:oast\.(?:pro|live|site|online|fun|me)|interact\.sh|oastify\.com|burpcollaborator\.net|requestbin\.net|dnslog\.cn|ceye\.io|ngrok\.(?:io|app)|ngrok-free\.app|trycloudflare\.com)$/;
+// An address of one's own there. The front page of such a service is the same for all, and
+// would make one operator out of everybody who names it. So would 0.tcp.eu.ngrok.io: there
+// only the port is somebody's own.
+const CALLBACK = /(?<!^(?:www|app|\d{1,3}\.tcp(?:\.[a-z]{2}(?:-[a-z]{2,4}-\d)?)?))\.(?:oast\.(?:pro|live|site|online|fun|me)|interact\.sh|oastify\.com|burpcollaborator\.net|requestbin\.net|dnslog\.cn|ceye\.io|ngrok\.(?:io|app)|ngrok-free\.app|trycloudflare\.com)$/;
 const COMMON = /^(?:localhost|127\.|0\.0\.0\.0|169\.254\.169\.254|metadata\.google\.internal)|(?:^|\.)(?:example\.(?:com|org|net)|w3\.org|xmlsoap\.org|localhost)$/;
 const URL_HOST = /(?:https?|ftp|ldaps?|rmi|dns|gopher|wss?):\/\/(?:[^\s/@"'<>]{0,80}@)?([a-z0-9][a-z0-9.-]{2,120})/gi;
 const BARE = /(?<![a-z0-9.-])((?:[a-z0-9-]{1,63}\.){1,4}(?:oast\.(?:pro|live|site|online|fun|me)|interact\.sh|oastify\.com|burpcollaborator\.net|dnslog\.cn|ceye\.io))/gi;

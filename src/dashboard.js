@@ -10,7 +10,7 @@ const loginJs = readFileSync(new URL('./login.client.js', import.meta.url));
 const mapJs = readFileSync(new URL('./map.client.js', import.meta.url));
 
 export function createDashboard({ access, telemetry, capture, adapt, firewall, domain = '', company = '' }) {
-  return http.createServer((req, res) => {
+  const answer = (req, res) => {
     const send = (status, type, body, more = {}) => res.writeHead(status, {
       ...more,
       'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -27,7 +27,7 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (post && (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json')) return send(403, 'text/plain', 'Use the dashboard\n');
     const body = (done) => {
       let text = '';
-      req.setEncoding('utf8').on('data', (c) => { text += c; if (text.length > 2000) req.destroy(); }).on('end', () => done(text));
+      req.setEncoding('utf8').on('data', (c) => { text += c; if (text.length > 2000) req.destroy(); }).on('end', async () => { try { await done(text); } catch (e) { failed(res, e); } });
     };
     if (post && path === '/login') {
       body((text) => {
@@ -65,5 +65,13 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (net) { const map = telemetry.map(net[1], run); return json(map && { domain, ...map }); }
     const m = /^\/api\/sessions\/([0-9a-f]{8})$/.exec(path);
     return json(m && telemetry.detail(m[1], run));
-  });
+  };
+  // Maze and dashboard share a process. A token file that cannot be read, such as one that
+  // was copied back as root, must not take the maze down with it.
+  const failed = (res, e) => {
+    console.error('dashboard failed:', e.message);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.end('The dashboard cannot answer: see the log of the service\n');
+  };
+  return http.createServer((req, res) => { try { answer(req, res); } catch (e) { failed(res, e); } });
 }
