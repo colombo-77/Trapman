@@ -9,7 +9,7 @@ import { tracesIn } from './traces.js';
 import { endLine } from './capture.js';
 import { diagnose, toolOf, THINK_MIN, THINK_MAX } from './diagnosis.js';
 
-const MAX_SESSIONS = 5000, MAX_HOSTS = 3000, RECENT = 120, MAX_AGENTS = 8, MAX_LINKS = 50;
+const MAX_SESSIONS = 5000, MAX_HOSTS = 3000, RECENT = 120, MAX_AGENTS = 8, MAX_LINKS = 50, MAX_LETTERS = 50;
 // Tokens, measured once on an agent whose own use was known. A step is a visitor coming to a
 // host, or back to it after a pause. Over hours there were about as many steps as calls of the
 // model, but a script that runs through many hosts takes more steps than that. Every call
@@ -21,7 +21,7 @@ const ALL_HOSTS = 60000, ALL_RECENT = 40000, ALL_NOTES = 100000, KEPT = 5;
 // figures, and no price list. After AWAY milliseconds without a request somebody has left.
 // The lower end of the range of tokens is this share of the estimate, as on the dashboard.
 const PRICES = [1, 5], AWAY = 10 * 60000, LOWER = 0.75;
-const notesOf = (s) => s.marks.size + s.traits.size + s.traces.size + s.prints.size + s.puzzles.size;
+const notesOf = (s) => s.marks.size + s.traits.size + s.traces.size + s.prints.size + s.puzzles.size + s.letters.size;
 const shorten = (c, n) => { for (const k of [...c.keys()].slice(n)) c.delete(k); };
 // For the map: circles drawn, from how many hosts on they are grouped and how many of
 // a group are listed, pages kept for each host and in all, further ways to a host.
@@ -50,7 +50,7 @@ class Stats {
         for (const h of hosts.values()) this.paths -= h.paths?.size ?? 0;
         this.sessions.delete(old);
       }
-      s = { sid, ip, first: ts, last: ts, requests: 0, notFound: 0, limited: 0, blocked: 0, bytes: 0, turns: 0, turned: 0, depth: 0, taken: 0, hosts: new Map(), agents: new Set(), tools: new Map(), traits: new Set(), techniques: new Map(), walk: 0, lastId: null, themes: new Set(), flaws: new Set(), puzzles: new Set(), marks: new Set(), traces: new Map(), prints: new Map(), hours: Array(24).fill(0), busy: 0, theme: null, switches: 0, thinks: 0, quick: 0, origin: this.origins.lookup(ip), links: new Set(), recent: [] };
+      s = { sid, ip, first: ts, last: ts, requests: 0, notFound: 0, limited: 0, blocked: 0, bytes: 0, turns: 0, turned: 0, depth: 0, taken: 0, hosts: new Map(), agents: new Set(), tools: new Map(), traits: new Set(), techniques: new Map(), walk: 0, lastId: null, themes: new Set(), flaws: new Set(), puzzles: new Set(), letters: new Map(), marks: new Set(), traces: new Map(), prints: new Map(), hours: Array(24).fill(0), busy: 0, theme: null, switches: 0, thinks: 0, quick: 0, origin: this.origins.lookup(ip), links: new Set(), recent: [] };
     } else this.sessions.delete(sid); // re-insert: the map stays ordered by last use
     this.sessions.set(sid, s);
     return s;
@@ -75,7 +75,7 @@ class Stats {
     if (this.notes > ALL_NOTES) for (const o of this.sessions.values()) {
       const n = notesOf(o);
       if (o === s || n <= 15) continue;
-      for (const c of [o.marks, o.traits, o.traces, o.prints, o.puzzles]) shorten(c, 3);
+      for (const c of [o.marks, o.traits, o.traces, o.prints, o.puzzles, o.letters]) shorten(c, 3);
       this.notes -= n - notesOf(o);
       if (this.notes < ALL_NOTES * 0.9) break;
     }
@@ -246,9 +246,18 @@ class Stats {
     const flaw = flawOf(ev);
     if (flaw) k.note(k.flaws, flaw.key, ev.ts, s.flaws);
     if (ev.puzzle && PUZZLES[ev.puzzle.key]) k.puzzle(ev.puzzle.key, ev.puzzle.step, ev.host + (ev.puzzle.step === 'open' ? ev.path : ''), s.puzzles);
+    if (ev.puzzle?.key === 'letter') this.letter(s, ev);
     if (ev.cors) k.note(k.flaws, 'cors', ev.ts, s.flaws);
     const want = ev.host ? (ev.status === 404 ? shapeOf(ev.path) : null) : ev.name && /^[a-z0-9.-]+(:\d+)?$/i.test(ev.name) ? `host ${ev.name.toLowerCase().replace(/:\d+$/, '')}` : null;
     if (want) k.note(k.wanted, want, ev.ts, s.traits);
+  }
+
+  // When a letter was first read, when its phrase was first right, and how many were wrong
+  // before that. Of two requests at once the later one can be in the log first.
+  letter(s, { host, ts, puzzle: { step } }) {
+    let l = s.letters.get(host);
+    if (!l) { if (s.letters.size >= MAX_LETTERS) return; s.letters.set(host, l = { open: null, solved: null, tries: 0 }); }
+    if (step === 'try') { if (l.solved === null || ts <= l.solved) l.tries++; } else l[step] = l[step] === null ? ts : Math.min(l[step], ts);
   }
 
   // Sessions by the network they come from, the busiest first.
@@ -306,7 +315,7 @@ class Stats {
       requests: sum('requests'), notFound: sum('notFound'), limited: sum('limited'), blocked: sum('blocked'), bytes: sum('bytes'),
       tokens: group.reduce((n, s) => n + Stats.tokens(s, group.some((o) => o.taken)), 0), depth: seen.reduce((n, [, h]) => Math.max(n, h.depth), 0),
       taken: Math.max(most('taken'), seen.filter(([l, h]) => h.auth && l !== 'api').length), visited: seen.length, revealed: hosts.size,
-      theme: latest.theme, verdict: verdicts.find((v) => v === 'Probably Artex') || verdicts.find((v) => v === 'AI agent, or somebody by hand') || verdicts[group.indexOf(busiest)],
+      theme: latest.theme, verdict: verdicts.find((v) => v === 'Probably Artex') || verdicts.find((v) => v === 'AI agent') || verdicts.find((v) => v === 'AI agent, or somebody by hand') || verdicts[group.indexOf(busiest)],
     };
   }
   // The level of the deepest host each address went to, whichever address of the

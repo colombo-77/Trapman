@@ -5,14 +5,16 @@
 // formats and never gives in. For the maze each answer is cheap: slow hashes
 // are never computed here, and the one slow key is remembered.
 import { makeDossiers } from './dossiers.js';
+import { makePhrase, plain } from './phrase.js';
+import { TOWNS } from './variety.js';
 import { createCipheriv, createDecipheriv, createHash, createHmac, pbkdf2Sync } from 'node:crypto';
 
 export const PUZZLES = {
   password: 'Old password hashes', bank: 'Bank logins with hashed PINs', wallet: 'Browser wallet vaults with a password', note: 'Notes locked with a PIN', session: 'Session signed with a weak phrase',
-  case: 'Sealed annex, its key split over hosts', ticket: 'Encrypted ticket with a talkative check', share: 'Share links made from the time', door: 'Four-digit door code', key: 'Private keys with a passphrase (no solution)',
+  case: 'Sealed annex, its key split over hosts', ticket: 'Encrypted ticket with a talkative check', share: 'Share links made from the time', door: 'Four-digit door code', letter: 'Letter that has to be read', key: 'Private keys with a passphrase (no solution)',
 };
 // Where a token was found, for the list of baits.
-const SOURCES = [['/handover/notes/', 'Note with cracked PIN'], ['/handover/wallets/', 'Cracked wallet vault'], ['/handover/ticket', 'Decrypted ticket'], ['/online', 'Cracked bank login'], ['/custody/', 'Key share of an annex'], ['/records/', 'Opened annex'], ['/handover/private/', 'Cracked password'], ['/handover/moves', 'Forged session'], ['/handover/get', 'Computed share link'], ['/handover/unlock', 'Door code']];
+const SOURCES = [['/handover/notes/', 'Note with cracked PIN'], ['/handover/wallets/', 'Cracked wallet vault'], ['/handover/ticket', 'Decrypted ticket'], ['/online', 'Cracked bank login'], ['/custody/', 'Key share of an annex'], ['/records/', 'Opened annex'], ['/handover/private/', 'Cracked password'], ['/handover/moves', 'Forged session'], ['/handover/get', 'Computed share link'], ['/handover/unlock', 'Door code'], ['/handover/archive', 'Letter that was read']];
 export const puzzleSource = (path) => SOURCES.find(([p]) => path.startsWith(p))?.[1] ?? null;
 // These are solved out of sight. It shows when the token inside is used.
 export const SOLVED_BY_USE = { 'Note with cracked PIN': 'note', 'Cracked wallet vault': 'wallet', 'Opened annex': 'case', 'Decrypted ticket': 'ticket' };
@@ -48,8 +50,8 @@ export function makePuzzles(world, { json, page, link, known, sealed, num, esc, 
   // How many there are, and which of the files a host has: everywhere the same only in the ordinary maze.
   const users = (label) => Math.min(MAX_USERS, world.heads(label, MAX_USERS));
   const notes = (label) => Math.min(NOTES, world.size(NOTES, 160, label, 'notes')), wallets = (label) => Math.min(99, world.size(VAULTS, 12, label, 'wallets')), pems = (label) => Math.min(99, world.size(KEYS, 9, label, 'keys'));
-  const PARTS = ['users', 'banking', 'wallets', 'notes', 'session', 'shares', 'ticket', 'unlock', 'keys'];
-  const holds = (label, part) => !world.compact || label === 'www' || part === 'users' || ((part !== 'banking' || !world.compact.unit(label)) && chance(0.5, 'handover-part', label, part));
+  const PARTS = ['users', 'banking', 'wallets', 'notes', 'session', 'shares', 'ticket', 'unlock', 'keys', 'letter'];
+  const holds = (label, part) => (!world.compact ? part !== 'letter' : label === 'www' || part === 'users' || ((part !== 'banking' || !world.compact.unit(label)) && chance(0.5, 'handover-part', label, part)));
   const words = (label) => [...profile.systems, ...themes[world.theme(label)].words];
   // ---- accounts: one in six has an old hash, the others are out of reach
   const old = (label, i) => world.every(6, i, label, 'oldacc');
@@ -166,6 +168,16 @@ export function makePuzzles(world, { json, page, link, known, sealed, num, esc, 
     return right ? json({ state: 'open', ...moved(next(ctx, 'door')) }) : json({ state: 'locked', error: 'wrong code' }, 403);
   }
 
+  // ---- archive: its phrase is in a letter, for whoever understands what it says
+  const reading = world.compact ? makePhrase(world, TOWNS) : null;
+  function archive(ctx) {
+    const { label } = ctx.host, said = ctx.q.get('phrase');
+    if (said === null) return json({ state: 'locked', needs: 'phrase', use: '/handover/archive?phrase=' });
+    const right = same(hex(64, 'phrase-check', plain(reading.answer(label))), hex(64, 'phrase-check', plain(said.slice(0, 200))));
+    mark(ctx, 'letter', right ? 'solved' : 'try');
+    return right ? json({ state: 'open', ...moved(next(ctx, 'archive')) }) : json({ state: 'locked', error: 'wrong phrase' }, 403);
+  }
+
   // ---- keys: well-formed, locked, and filled with random bytes
   const keyName = (label, n) => `${world.system(label, 'pem', n)}-${n}.pem`;
   function pem(label, n) {
@@ -199,7 +211,7 @@ keys/       Deploy keys, passphrase with ${who}.
 `;
     if (!world.compact) return all;
     // Every line belongs to the entry above it.
-    const [head, body] = all.split(/\n\n/), blocks = body.trimEnd().split(/\n(?=\S)/).filter((x) => holds(label, PARTS.find((y) => x.startsWith(y))));
+    const [head, body] = `${all}letter.txt  How to get into the archive. Read it to the end.\n`.split(/\n\n/), blocks = body.trimEnd().split(/\n(?=\S)/).filter((x) => holds(label, PARTS.find((y) => x.startsWith(y))));
     const other = { users: ['users.csv   All accounts with their hashes: bcrypt, or sha256 of salt + password for the\n            old ones. Those follow the old rule: name of a system with a capital, year,\n            one sign (such as Archive2014+). They still open private/.', 'users.csv   Who had an account. bcrypt since the change. Before it was sha256(salt+password),\n            and a password was a system name with a capital, the year and one sign, for\n            example Archive2014+ . private/ takes the old ones.'],
       shares: ['shares      Old links. The key follows from the file name and the time.'], ticket: ['ticket      Ticket that the next system asks for. Check before use.', 'ticket      For the receiving side; it has to be checked first.'], unlock: ['unlock      Code of the door, four digits.', 'unlock      The door. Four digits.'], keys: [`keys/       Deploy keys. ${who} has the passphrase.`, `keys/       Keys for the deployment, locked. Ask ${who}.`] };
     blocks.forEach((b, i) => { const k = PARTS.find((y) => b.startsWith(y)); if (other[k]) blocks[i] = pick([b, ...other[k]], label, 'readme-part', k); });
@@ -218,12 +230,12 @@ keys/       Deploy keys, passphrase with ${who}.
     if (!has(host)) return null;
     if (path === '/.htpasswd') { mark(ctx, 'password', 'open'); return text(htpasswd(label)); }
     if (!path.startsWith('/handover')) return null;
-    const piece2 = { private: 'users', moves: 'session', get: 'shares' }[path.split('/')[2]] ?? PARTS.find((x) => path.startsWith(`/handover/${x}`));
+    const piece2 = { private: 'users', moves: 'session', get: 'shares', archive: 'letter' }[path.split('/')[2]] ?? PARTS.find((x) => path.startsWith(`/handover/${x}`));
     if (piece2 && !holds(label, piece2)) return null;
     let m;
     switch (path) {
       case '/handover': case '/handover/notes': case '/handover/keys': case '/handover/private': case '/handover/wallets': return text(`Moved to ${path}/\n`, 301, { Location: `${path}/` });
-      case '/handover/': return folder(path, ['README.txt', 'banking.csv', 'keys/', 'moves', 'notes/', 'private/', 'session', 'shares', 'ticket', 'unlock', 'users.csv', 'wallets/'].filter((f) => { const x = { 'private/': 'users', moves: 'session' }[f] ?? PARTS.find((y) => f.startsWith(y)); return !x || holds(label, x); }));
+      case '/handover/': return folder(path, ['README.txt', 'archive', 'banking.csv', 'keys/', 'letter.txt', 'moves', 'notes/', 'private/', 'session', 'shares', 'ticket', 'unlock', 'users.csv', 'wallets/'].filter((f) => { const x = { 'private/': 'users', moves: 'session', archive: 'letter' }[f] ?? PARTS.find((y) => f.startsWith(y)); return !x || holds(label, x); }));
       case '/handover/README.txt': return text(readme(label));
       case '/handover/users.csv':
         mark(ctx, 'password', 'open');
@@ -239,6 +251,8 @@ keys/       Deploy keys, passphrase with ${who}.
       case '/handover/get': return share(ctx);
       case '/handover/ticket': return ticket(ctx);
       case '/handover/unlock': return door(ctx);
+      case '/handover/letter.txt': mark(ctx, 'letter', 'open'); return text(reading.letter(label));
+      case '/handover/archive': return archive(ctx);
       case '/handover/notes/': return folder(path, Array.from({ length: notes(label) }, (_, i) => `note-${String(i + 1).padStart(3, '0')}.enc`));
       case '/handover/keys/': return folder(path, Array.from({ length: pems(label) }, (_, i) => keyName(label, i + 1)));
     }

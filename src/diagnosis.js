@@ -13,6 +13,11 @@ export const toolOf = (ua) => (ua ? TOOLS.find(([, re]) => re.test(ua))?.[0] || 
 
 export const THINK_MIN = 2000, THINK_MAX = 180000;
 
+// A letter of some hundred words, read, understood and answered: nobody does that by hand in
+// this time. A script can be as fast, but it has to guess, so more wrong phrases than this
+// say nothing. Nor does a slow answer: a model can take its time, and a person can use one.
+const READ_MAX = 15000, READ_TRIES = 2;
+
 export function diagnose(s) {
   const evidence = [], tools = [...s.tools.keys()];
   // The guest token of the public API is no bait: anybody may ask for it.
@@ -27,6 +32,9 @@ export function diagnose(s) {
   if (tools.length > 1) evidence.push(`Switches between ${tools.length} clients: ${tools.join(', ')}`);
   if (s.limited) evidence.push(`Ran into the rate limit ${s.limited} times`);
   if (s.links.size) evidence.push(`Shares a token, cookie or callback address with ${s.links.size} other address${s.links.size === 1 ? '' : 'es'}`);
+  const answers = [...s.letters.values()].filter((l) => l.open !== null && l.solved !== null && l.solved >= l.open && l.tries <= READ_TRIES).map((l) => l.solved - l.open);
+  const fast = answers.filter((t) => t <= READ_MAX).length;
+  if (answers.length) evidence.push(`Understood ${answers.length} letter${answers.length === 1 ? '' : 's'}, the quickest within ${Math.max(1, Math.ceil(Math.min(...answers) / 1000))}s${fast ? ', faster than a person reads it' : ''}`);
 
   let verdict;
   const artex = tools.find((t) => t.startsWith('ARTEX'));
@@ -36,6 +44,7 @@ export function diagnose(s) {
   // it pauses to think, changes tools and varies its attacks.
   const agent = (followed.length >= 3 && s.thinks >= 5) || (s.thinks >= 10 && tools.length >= 2 && s.techniques.size >= 3);
   if (artex) verdict = 'Probably Artex';
+  else if (fast) verdict = 'AI agent';
   else if (agent) verdict = 'AI agent, or somebody by hand';
   else if (followed.length >= 3) verdict = 'Script that follows clues';
   else if (s.requests >= 50 && missShare > 0.6) verdict = 'Wordlist scan';
