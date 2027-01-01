@@ -1,7 +1,7 @@
 // The mail of a company of real size (TRAP_COMPACT=1). Each affair has a subject and five
 // messages: how it starts, then in turn what the other one answers and what follows, so
 // that a thread stays with its subject. {sys}, {town} and {who} are filled in.
-const list = (text) => text.trim().split('\n\n').map((b) => { const [subject, ...lines] = b.trim().split('\n').map((l) => l.trim()); return { subject, lines }; });
+export const list = (text) => text.trim().split('\n\n').map((b) => { const [subject, ...lines] = b.trim().split('\n').map((l) => l.trim()); return { subject, lines }; });
 
 export const AFFAIRS = {
   access: list(`
