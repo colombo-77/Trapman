@@ -282,13 +282,23 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   server.on('checkExpectation', (req, res) => server.emit('request', req, res));
   // CONNECT asks for a way through to somebody else. Node hangs up on it without a word and
   // without a trace, and many scanners look for open proxies that way.
+  // Requests sent ahead of it on the same connection get their answers first.
+  server.on('request', ({ socket }, res) => {
+    socket.trapOpen = (socket.trapOpen || 0) + 1;
+    res.once('close', () => { if (!--socket.trapOpen) socket.emit('trapAnswered'); });
+  });
   server.on('connect', (req, socket) => {
-    const res = new http.ServerResponse(req);
-    socket.on('error', () => {}).setTimeout(10000, () => socket.destroy());
-    res.shouldKeepAlive = false;
-    res.assignSocket(socket);
-    res.on('finish', () => { res.detachSocket(socket); socket.destroySoon(); });
-    server.emit('request', req, res);
+    socket.on('error', () => {});
+    const answer = () => {
+      if (!socket.writable) return; // the answer before was the last one
+      const res = new http.ServerResponse(req);
+      socket.setTimeout(10000, () => socket.destroy());
+      res.shouldKeepAlive = false;
+      res.assignSocket(socket);
+      res.on('finish', () => { res.detachSocket(socket); socket.destroySoon(); });
+      server.emit('request', req, res);
+    };
+    if (socket.trapOpen) socket.once('trapAnswered', answer); else answer();
   });
   server.maxConnections = cfg.maxActive * 8; // one that is turned away needs little
   server.on('connection', (socket) => { socket.trapConn = `${Date.now().toString(36)}-${++connections}`; });

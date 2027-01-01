@@ -26,3 +26,18 @@ for (const TRAP_COMPACT of ['', '1']) test(`whoever looks for an open proxy gets
     assert.match(await raw(app.port, 'GET / HTTP/1.1\r\nHost: www.tarnwick.localhost\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 200 /);
   } finally { await app.close(); }
 });
+
+test('it waits for its turn behind requests in the same packet', async () => {
+  const app = await start({ TRAP_DELAY_MS: '60' });
+  const page = (more = '') => `GET / HTTP/1.1\r\nHost: www.tarnwick.localhost\r\n${more}\r\n`, ask = 'CONNECT a.example:443 HTTP/1.1\r\nHost: a.example:443\r\n\r\n';
+  const codes = (out) => [...out.matchAll(/HTTP\/1\.1 (\d+) /g)].map((m) => m[1]);
+  try {
+    assert.deepEqual(codes(await raw(app.port, page() + ask)), ['200', '405']);
+    assert.deepEqual(codes(await raw(app.port, page() + page() + page() + ask)), ['200', '200', '200', '405']);
+    assert.ok(!codes(await raw(app.port, page('Connection: close\r\n') + ask)).includes('405'), 'nothing comes after the last answer');
+    // And one that hangs up while it waits.
+    await new Promise((r) => { const c = net.connect(app.port, '127.0.0.1', () => c.write(page() + ask, () => setTimeout(() => { c.resetAndDestroy(); r(); }, 20))); });
+    await new Promise((r) => { setTimeout(r, 150); });
+    assert.deepEqual(codes(await raw(app.port, ask)), ['405']);
+  } finally { await app.close(); }
+});
