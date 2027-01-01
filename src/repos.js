@@ -1,4 +1,4 @@
-// Source code with a history that fits it, with TRAP_COMPACT=1. A repository is of one
+// Source code with a history that fits it, by default, not with TRAP_COMPACT=0. A repository is of one
 // of several kinds, with files of its own. Its history is played from the first commit
 // on: some add a few lines, others change a number, some take a file with a token out.
 // So the diff follows from the title, and the last commit leaves the file as it is read

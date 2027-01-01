@@ -1,4 +1,4 @@
-// What makes hosts differ from each other, with TRAP_COMPACT=1. In the ordinary maze
+// What makes hosts differ from each other, by default, not with TRAP_COMPACT=0. In the ordinary maze
 // all of them come from one mould: the same errors, the same round totals, the same
 // few sentences. Somebody who compares two hosts sees that at once.
 import { more } from './letters.js';

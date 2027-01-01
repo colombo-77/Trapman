@@ -29,7 +29,7 @@ function number(env, key, def, min, max, whole = false) {
 const SWITCHES = ['TRAP_TRUST_PROXY', 'TRAP_CAPTURE', 'TRAP_ADAPT', 'TRAP_COMPACT', 'TRAP_FIREWALL'];
 
 export function loadConfig(env = process.env) {
-  for (const key of SWITCHES) if (!/^(1|0|false|no|off)?$/i.test(env[key] ?? '')) throw new Error(`${key} must be 1, or empty for off`);
+  for (const key of SWITCHES) if (!/^(1|0|false|no|off)?$/i.test(env[key] ?? '')) throw new Error(key === 'TRAP_COMPACT' ? `${key} must be 1, or 0, false, no or off for the ordinary maze` : `${key} must be 1, or empty for off`);
   const dataDir = env.TRAP_DATA_DIR || 'data';
   const port = number(env, 'TRAP_PORT', 8088, 0, 65535, true);
   const domain = (env.TRAP_DOMAIN || 'tarnwick.localhost').toLowerCase();

@@ -11,7 +11,7 @@ const FREIGHT = {
     status: w.pick(['booked', 'in_transit', 'customs_hold', 'delivered'], label, 'st', id), origin: w.city(label, 'from', id), destination: w.city(label, 'to', id), weight_kg: 80 + w.int(23000, label, 'kg', id),
   }),
   line: (r) => `${r.origin} to ${r.destination}`, columns: ['origin', 'destination'],
-  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  // By default, and not with TRAP_COMPACT=0, the status follows the age: at least and at most so many hours in each step.
   course: { steps: [['booked', 3, 40], ['in_transit', 10, 130]], held: ['customs_hold', 4, 90], end: 'delivered' },
   news: ['New departures from', 'Revised cut-off times in', 'Terminal works in', 'Customs changes for'], newsEnd: 'Bookings already made are not affected.',
   papers: ['Invoice', 'Waybill', 'Customs declaration', 'Packing list'], paper: (city, n, ref) => `${city} terminal, ${n} colli, shipment ${ref}.`,
@@ -70,7 +70,7 @@ const GAMES = {
     status: w.pick(['placed', 'paid', 'on_hold', 'delivered'], label, 'st', id), sku: `G${String(1 + w.int(11, label, 'gm', id)).padStart(2, '0')}-${w.pick(['BASE', 'DLX', 'PASS', 'COIN'], label, 'ed', id)}`, platform: w.pick(['pc', 'console', 'mobile'], label, 'pf', id), keys: 25 * (1 + w.int(800, label, 'ky', id)),
   }),
   line: (r) => `${r.keys} keys of ${r.sku}`, columns: ['sku', 'keys'],
-  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  // By default, and not with TRAP_COMPACT=0, the status follows the age: at least and at most so many hours in each step.
   course: { steps: [['placed', 1, 60], ['paid', 1, 12]], held: ['on_hold', 8, 96], end: 'delivered' },
   news: ['New game servers in', 'Server maintenance in', 'Season start moves for', 'Key delivery changes for'], newsEnd: 'Orders already placed are not affected.',
   papers: ['Invoice', 'Key batch report', 'Royalty statement', 'Refund note'], paper: (city, n, ref) => `Partner desk ${city}, ${n} keys, order ${ref}.`,
@@ -101,7 +101,7 @@ const HOSPITAL = {
     status: w.pick(['received', 'scheduled', 'on_hold', 'closed'], label, 'st', id), department: w.pick(['imaging', 'laboratory', 'orthopaedics', 'cardiology', 'eye surgery'], label, 'dp', id), site: w.city(label, 'si', id), priority: w.pick(['routine', 'routine', 'soon'], label, 'pr', id), attachments: w.int(9, label, 'at', id),
   }),
   line: (r) => `${r.department} in ${r.site}`, columns: ['department', 'site'],
-  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  // By default, and not with TRAP_COMPACT=0, the status follows the age: at least and at most so many hours in each step.
   course: { steps: [['received', 4, 60], ['scheduled', 48, 500]], held: ['on_hold', 12, 160], end: 'closed' },
   news: ['New imaging rooms in', 'Laboratory times change in', 'Ward works in', 'Referral forms change for'], newsEnd: 'Referrals already sent are not affected.',
   // Nobody shall read here where urgent cases are taken, or that a test is paid for.
@@ -135,7 +135,7 @@ const SHOP = {
     return { status: w.pick(['placed', 'packed', 'shipped', 'delivery_failed', 'delivered'], label, 'st', id), article, quantity, pickup: w.city(label, 'pu', id), total_eur: (quantity * (490 + 10 * w.int(1200, 'price', article))) / 100 };
   },
   line: (r) => `${r.quantity} of ${r.article} to ${r.pickup}`, columns: ['article', 'quantity'],
-  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  // By default, and not with TRAP_COMPACT=0, the status follows the age: at least and at most so many hours in each step.
   course: { steps: [['placed', 1, 30], ['packed', 2, 20], ['shipped', 12, 90]], held: ['delivery_failed', 6, 72], end: 'delivered' },
   news: ['New pick-up point in', 'Delivery times change in', 'Returns desk moves in', 'Sale starts in'], newsEnd: 'Orders already placed are not affected.',
   papers: ['Invoice', 'Packing list', 'Delivery note', 'Order confirmation'], paper: (city, n, ref) => `Belongs to order ${ref}.`,

@@ -44,7 +44,7 @@ function elsewhere(req, url, base) {
   return !(byAddress(url.host) && url.host === String(req.headers.host || '').toLowerCase().replace(/:80$/, ''));
 }
 
-// What the web server says to a request it cannot read, with TRAP_COMPACT=1.
+// What the web server says to a request it cannot read, by default, not with TRAP_COMPACT=0.
 function unreadable(code) {
   const why = code === 'HPE_HEADER_OVERFLOW' ? 'Request Header Or Cookie Too Large' : '';
   const body = `<html>\r\n<head><title>400 ${why || 'Bad Request'}</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n${why ? `<center>${why}</center>\r\n` : ''}<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n`;

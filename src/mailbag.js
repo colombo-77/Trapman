@@ -1,4 +1,4 @@
-// Who writes to whom, with TRAP_COMPACT=1. Every message lies in two mailboxes, in that
+// Who writes to whom, by default, not with TRAP_COMPACT=0. Every message lies in two mailboxes, in that
 // of the sender and in that of the reader. Two weeks at a time everybody is paired with
 // others by a calculation that works from both sides, so that a mailbox can be opened
 // without looking into the rest.
