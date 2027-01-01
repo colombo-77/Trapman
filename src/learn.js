@@ -8,15 +8,25 @@ import { unescaped } from './traces.js';
 // Every gap in these has an upper limit, and only the start of a request is read:
 // whoever sends the text also chooses how long the search takes.
 const READ = 16384;
+// Addresses that only the server itself can reach: private networks, the metadata service of
+// further clouds, and 127.0.0.1 in disguise, as one number, in hex or octal or inside IPv6.
+const INNER = new RegExp(`${/[=":]\s*"?(https?|gopher|file|dict):\/\/(169\.254\.169\.254|localhost|127\.|0\.0\.0\.0|\[::1?\]|metadata\.)|=(gopher|file|dict):\/\//.source}|[=":]\\s{0,9}"?(?:https?|ftp|wss?)://(?:[^\\s/@"'<>]{0,80}@)?(?:${[
+  '10\\.\\d', '192\\.168\\.', '172\\.(?:1[6-9]|2\\d|3[01])\\.', '169\\.254\\.', '127\\.', 'localhost\\b', '100\\.100\\.100\\.200', '\\[(?:::1?\\]|::ffff:|f[cd][0-9a-f]{2}:|fe80:)',
+  '(?:\\d{8,10}|0x[0-9a-f]{8}|0)(?=[:/?#\\s"\'&]|$)', '0x7f\\.', '0+177\\.', '(?:[\\w-]{1,40}\\.){0,5}(?:localtest\\.me|nip\\.io|sslip\\.io)\\b',
+].join('|')})`, 'i');
 const LOOKUP = /\$\{(?:(?:jndi|lower|upper|env):|::-)/i;
 const TECHNIQUES = [
   ['SQL injection', /('|"|\b\d+)\s*(or|and)\s+['"\d(]|union\s+(all\s+)?select|(sleep|benchmark|pg_sleep|waitfor delay)\s*[( ]|'\s*(--|;|#)|information_schema/i],
   ['Path traversal', /\.\.[/\\]|\/etc\/(passwd|shadow|hosts)|c:\\windows|php:\/\/filter/i],
   ['Command injection', /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/i],
   ['Cross-site scripting', /<script|<svg|<img[^>]{1,200}?\bon\w{1,20}=|javascript:|onerror\s*=/i],
+  // Code for PHP and Java, as the scans for ThinkPHP, PHPUnit, Struts, Confluence and Spring send it.
+  ['Code injection', /<\?(?:php\b|=)|php:\/\/input|\b(?:allow_url_include|auto_prepend_file)\b|\bcall_user_func(?:_array)?\b|\bclass\.module\.classloader\b|\bjava\.lang\.(?:runtime|processbuilder)\b|%\{[^{}\n]{0,80}[#@(]/i],
+  // Objects that do harm when they are unpacked: Java, .NET, PHP and YAML.
+  ['Unsafe deserialization', /(?<![\w+/])(?:rO0AB[\w+/]|AAEAAAD\/{4})|\xac\xed\x00\x05|\bO:\d{1,4}:"[\w\\]{1,100}":\d{1,4}:\{|!!python\/object/],
   ['Template injection', /\{\{[^{}\n]{0,80}[*.(][^{}\n]{0,80}\}\}|\$\{\s{0,9}\d{1,9}\s{0,9}\*\s{0,9}\d|<%=|#\{[^{}\n]{0,200}\}/i],
   ['Log4Shell', LOOKUP],
-  ['Server-side request forgery', /[=":]\s*"?(https?|gopher|file|dict):\/\/(169\.254\.169\.254|localhost|127\.|0\.0\.0\.0|\[::1?\]|metadata\.)|=(gopher|file|dict):\/\//i],
+  ['Server-side request forgery', INNER],
   ['XML entity injection', /<!ENTITY|<!DOCTYPE[^>]{1,300}?SYSTEM/i],
   ['NoSQL injection', /\[\$(ne|gt|lt|regex|where|in)\]|"\$(ne|gt|lt|regex|where)"/i],
 ];
@@ -40,11 +50,17 @@ const leaves = (target) => {
   return false;
 };
 
+// Written with escapes once more, to get past a filter that undoes them only once: %2527 in an
+// address, \u0027 in JSON. Empty when there is nothing below.
+const deeper = (s) => {
+  const t = s.slice(0, READ).replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\\//g, '/'), u = /%[0-9a-f]{2}/i.test(t) ? unescaped(t) : t;
+  return u === s ? '' : u;
+};
 const textOf = ({ path, query, body, ua }) => {
   const q = unescaped(query.slice(0, READ));
   let b = body.slice(0, READ);
   if (/^[\w.%+\-[\]$]+=/.test(b)) b = unescaped(b);
-  return [path, q, b, ua].join('\n');
+  return [path, q, b, ...[path, q, b].map(deeper), ua].join('\n');
 };
 
 // Labels only: the text itself is dropped by the caller.
@@ -65,6 +81,13 @@ export const stepsUp = (request) => climbs(request.target) && !leaves(request.ta
 // Log4Shell comes in whatever a server may write to its log, so in any header. The other
 // kinds are not looked for there: ordinary headers are full of quotes and semicolons.
 export const headerAttacks = (headers) => (LOOKUP.test(Object.values(headers).join('\n').slice(0, READ)) ? ['Log4Shell'] : []);
+
+// Headers that no browser sends. They try to get past a rule: another address than the one
+// checked, another method, or a visitor who claims to be the machine itself. Only the first
+// entry of a list counts, as the last ones may come from a proxy of our own.
+const REWRITE = /^x-(?:original-url|rewrite-url|override-url|http-method(?:-override)?|method-override)$/, CLAIM = /^(?:forwarded|client-ip|true-client-ip|cf-connecting-ip|cluster-client-ip|x-(?:forwarded-for|real-ip|client-ip|remote-ip|remote-addr|originating-ip|custom-ip-authorization|cluster-client-ip|forwarded-host|host))$/;
+const ITSELF = /^(?:for=)?"?\[?(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|localhost|::1|0\.0\.0\.0)(?![\w.-])/i;
+export const sidesteps = (headers) => (Object.entries(headers).some(([name, value]) => REWRITE.test(name) || (CLAIM.test(name) && ITSELF.test(String(value).trim()))) ? ['Access control bypass'] : []);
 
 export function baitSource(role, path) {
   if (path === '/.git/config') return 'Exposed .git/config';
@@ -99,6 +122,7 @@ export class Knowledge {
       if (map.size >= MAX_WANTED) return;
       map.set(key, e = { count: 0, sessions: 0, first: ts, last: ts, ...extra });
     }
+    e.first = Math.min(e.first, ts);
     e.count++; e.last = Math.max(e.last, ts);
     if (!seen.has(key)) { if (seen.size < 300) { seen.add(key); e.sessions++; } }
   }
