@@ -28,7 +28,8 @@ test('without the setting everybody writes English, and a wrong one is refused',
   assert.ok(!TURKISH.towns.includes(plain.compact.sites(box)[0][1]));
   assert.deepEqual(loadConfig({ TRAP_COMPACT: '1', TRAP_LANGUAGE: ' TR, tr' }).languages, ['tr']); assert.deepEqual(loadConfig({}).languages, []);
   for (const wrong of ['turkish', 'tr;xx', 'constructor']) assert.throws(() => loadConfig({ TRAP_COMPACT: '1', TRAP_LANGUAGE: wrong }), /TRAP_LANGUAGE must be/, wrong);
-  assert.throws(() => loadConfig({ TRAP_LANGUAGE: 'tr' }), /TRAP_COMPACT/);
+  assert.deepEqual(loadConfig({ TRAP_LANGUAGE: 'tr' }).languages, ['tr']);
+  assert.throws(() => loadConfig({ TRAP_COMPACT: '0', TRAP_LANGUAGE: 'tr' }), /TRAP_COMPACT/);
 });
 
 test('a letter is in one language from the greeting to the end', () => {

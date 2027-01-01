@@ -4,7 +4,7 @@ import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
 import { request } from '../scripts/client.js';
 
-const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
+const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_COMPACT: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
 
 test('the status line of the web server uses the words of its page', async () => {
   const app = await start({ TRAP_COMPACT: '1', TRAP_MAX_ACTIVE: '1', TRAP_RATE: '0.1', TRAP_BURST: '4' }), ask = (method, more = {}) => request('http://www.tarnwick.localhost/', { port: app.port, method, ...more });

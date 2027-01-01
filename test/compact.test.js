@@ -23,8 +23,8 @@ const sidOf = (ip) => w.hex(8, 'sid', ip);
 const get = async (label, path, ip = '10.1.9.1', token = w.cred(label, sidOf(ip))) => { const r = await request(`http://${label}.${D}:${port}${path}`, { port, headers: { ...from(ip), ...(token ? { authorization: `Bearer ${token}` } : {}) } }); return { ...r, json: /^[{[]/.test(r.text) ? JSON.parse(r.text) : null }; };
 const part = (label) => label.split('-')[1];
 
-test('without the setting every name stays what it was', () => {
-  const old = makeWorld(makeSeed(SECRET), loadConfig({})), names = [];
+test('with TRAP_COMPACT=0 every name stays what it was', () => {
+  const old = makeWorld(makeSeed(SECRET), loadConfig({ TRAP_COMPACT: '0' })), names = [];
   for (let i = 0; i < 300; i++) names.push(old.child('api', 'x', i), old.childWide('db-gdn-0a1000', 'x', i), old.childAs('www', 'vault', 'crypto', i), old.freshHost(i, null), old.cred('api', String(i).padStart(8, '0'), 'ignored'), old.theme(old.child('api', 'x', i)));
   assert.equal(createHash('sha256').update(names.join()).digest('hex'), '85f54c458a7d3b392f7eee95dabf81e5e05fd2f9ed0912dadad43ecc0136dff0');
 });

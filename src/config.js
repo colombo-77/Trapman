@@ -49,7 +49,10 @@ export function loadConfig(env = process.env) {
   if (portal && !['app', 'portal', 'my', 'dashboard', 'www'].includes(portal)) throw new Error('TRAP_PORTAL must be app, portal, my, dashboard or www');
   const languages = [...new Set((env.TRAP_LANGUAGE || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean))];
   if (languages.some((l) => !Object.hasOwn(LANGUAGES, l))) throw new Error(`TRAP_LANGUAGE must be empty or a list of ${Object.keys(LANGUAGES).join(', ')}`);
-  if (languages.length && env.TRAP_COMPACT !== '1') throw new Error('TRAP_LANGUAGE needs TRAP_COMPACT=1');
+  // The company of real size is the default: left alone, the ordinary maze gives itself away.
+  // TRAP_COMPACT=0 brings the ordinary maze back, for a maze that is already running.
+  const compact = !/^(0|false|no|off)$/i.test(env.TRAP_COMPACT ?? '');
+  if (languages.length && !compact) throw new Error('TRAP_LANGUAGE needs the company of real size, not TRAP_COMPACT=0');
   return {
     company, tokenPrefix, profile, portal, languages,
     dataDir, port, domain, scheme, epoch,
@@ -63,7 +66,7 @@ export function loadConfig(env = process.env) {
     maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,
     // Off by default: the full record holds personal data of whoever sends it.
     capture: env.TRAP_CAPTURE === '1', maxCaptureBytes: number(env, 'TRAP_MAX_CAPTURE_MB', 2000, 1, 100000) * 1024 * 1024,
-    adapt: env.TRAP_ADAPT === '1', compact: env.TRAP_COMPACT === '1', firewall: env.TRAP_FIREWALL === '1',
+    adapt: env.TRAP_ADAPT === '1', compact, firewall: env.TRAP_FIREWALL === '1',
     asnFile: env.TRAP_ASN_FILE || join(dataDir, 'ip2asn-combined.tsv.gz'),
     secret: env.TRAP_SECRET || null,
   };

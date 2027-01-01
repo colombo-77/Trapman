@@ -10,7 +10,7 @@ import { hunt, request } from '../scripts/client.js';
 
 const SECRET = 'test-secret-test-secret-test-secret', DAY = 86400e3;
 
-for (const TRAP_COMPACT of ['', '1']) test(`the shop profile speaks of its own trade, and of nothing else${TRAP_COMPACT && ', at real size'}`, async () => {
+for (const TRAP_COMPACT of ['0', '1']) test(`the shop profile speaks of its own trade, and of nothing else${TRAP_COMPACT === '1' ? ', at real size' : ''}`, async () => {
   const base = 'hearthbay.localhost', own = await startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: base, TRAP_COMPANY: 'Hearthbay Living', TRAP_TOKEN_PREFIX: 'owl', TRAP_PROFILE: 'shop', TRAP_COMPACT }), SECRET, { persist: false }), p = own.port;
   try {
     const w = own.world, sid = w.hex(8, 'sid', '127.0.0.1'), seen = new Set(), queue = [], at = (l) => (l === 'www' ? base : `${l}.${base}`);
@@ -30,7 +30,7 @@ for (const TRAP_COMPACT of ['', '1']) test(`the shop profile speaks of its own t
     assert.ok(ok > 200, `${ok} pages`);
     for (const word of ['pick-up point', 'shop-managers', 'supplier', 'returns', 'nothing is sold on this site']) assert.ok(said.includes(word), word);
     assert.match((await request(`http://${base}:${p}/orders?ref=HB184220`, { port: p })).text, /HB184220: \w+, \d of [A-Z]{3}-\d{4} to \w+/);
-    if (!TRAP_COMPACT) { let steps = 0; for await (const s of hunt({ domain: base, port: p, tokenPrefix: 'owl', maxRequests: 300 })) { assert.ok(s.ok); steps++; } assert.ok(steps > 10); }
+    if (TRAP_COMPACT !== '1') { let steps = 0; for await (const s of hunt({ domain: base, port: p, tokenPrefix: 'owl', maxRequests: 300 })) { assert.ok(s.ok); steps++; } assert.ok(steps > 10); }
   } finally { await own.close(); }
 });
 

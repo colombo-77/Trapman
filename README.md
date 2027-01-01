@@ -43,7 +43,7 @@ terminal, send a scripted visitor that follows the clues:
 
 ```bash
 npm run sim
-TRAP_COMPACT=1 npm run suspect   # a crawl of a copy in memory, for what gives the maze away
+npm run suspect                  # a crawl of a copy in memory, for what gives the maze away
 ```
 
 Run the tests with `npm test`, or run the whole thing in a container:
@@ -198,8 +198,10 @@ host for one to two minutes, then leaves it alone for ten. Requests with a token
 
 ## A company of real size
 
-By default every clue names a new host, so that a busy visitor soon knows tens of thousands of them, thousands of vaults
-included. `TRAP_COMPACT=1` builds the maze as a group of companies instead:
+By default the maze is a group of companies of real size. With `TRAP_COMPACT=0` it is the ordinary maze instead, where
+every clue names a new host, so that a busy visitor soon knows tens of thousands of them, thousands of vaults included.
+The ordinary maze gives itself away in several ways that `npm run suspect` finds, so keep it only for a maze that is
+already running. The group of companies looks like this:
 
 - The company has six sites and some 360 machines. Most are application servers, switches, access points and printers;
   there are five vaults, two directories, fourteen databases.
@@ -225,8 +227,9 @@ Hosts also stop looking as if they came from one mould:
 Some marks stay. A locked host still says where its token is written down, or an agent would not get on. Two addresses
 that read the same page see different tokens, which is how they are tied together.
 
-The setting gives every host another name and changes the tokens. Turn it on only together with a new secret and an
-empty log: on a server set `TRAP_COMPACT=1` in `/etc/trapman.env`, then run `deploy/reset.sh`.
+Changing `TRAP_COMPACT` gives every host another name and changes the tokens. Do it only together with a new secret and
+an empty log: on a server change `TRAP_COMPACT` in `/etc/trapman.env`, then run `deploy/reset.sh`. A maze from before
+this change that ran without `TRAP_COMPACT` keeps the ordinary maze only with `TRAP_COMPACT=0`.
 
 ## Dashboard
 
@@ -274,7 +277,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_MAX_LOG_MB` | `200` | At this size logging to disk stops; the dashboard says so |
 | `TRAP_CAPTURE` | | `1` turns on the full capture |
 | `TRAP_ADAPT` | | `1` lets the maze follow its visitors |
-| `TRAP_COMPACT` | | `1` makes the company the size of a real one, see [above](#a-company-of-real-size) |
+| `TRAP_COMPACT` | on | The company of real size, see [above](#a-company-of-real-size). `0` brings back the ordinary maze, which gives itself away more easily |
 | `TRAP_FIREWALL` | | `1` blocks an obvious attack now and then |
 | `TRAP_MAX_CAPTURE_MB` | `2000` | At this size the full capture stops; the dashboard says so |
 | `TRAP_TRUST_PROXY` | | `1` takes the client from the last `X-Forwarded-For` entry. Only behind your own proxy |
@@ -284,7 +287,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_DATA_DIR` | `data` | Where secret, log and captures are kept |
 | `TRAP_COMPANY` | `Tarnwick Freight` | Name on the website |
 | `TRAP_PROFILE` | `freight` | What the company does: `freight`, `payments` (crypto payments), `games` (a game studio that sells keys through partner shops), `hospital` (clinics that take referrals from partner practices) or `shop` (an online shop with pick-up points). Another one is another maze |
-| `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey. It changes people and mail, so set it before the first start |
+| `TRAP_LANGUAGE` | | Languages next to English, not with `TRAP_COMPACT=0`: `tr` puts some parts of the group in Turkey. It changes people and mail, so set it before the first start |
 | `TRAP_PORTAL` | | Name of the maze's website, such as `app`, when a separate landing page is at the root of the domain |
 | `TRAP_TOKEN_PREFIX` | `twk` | Start of every token; the first two letters also name the cookie and the buckets. Changing it ends the hunts in progress |
 
@@ -531,7 +534,7 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
   the diagnosis in [src/diagnosis.js](src/diagnosis.js) to tell agents, scripts and scanners apart.
 
 A few house rules keep it safe and light: no dependencies, no outgoing connections and no language model inside. The same
-secret always gives the same maze, and `freight` without `TRAP_COMPACT` stays as it is, since running mazes are made of its
+secret always gives the same maze, and `freight` with `TRAP_COMPACT=0` stays as it is, since running mazes are made of its
 words. Everything is invented: no real companies, people or keys. And only ever let an agent loose on a trap of your own.
 
 ## Testing

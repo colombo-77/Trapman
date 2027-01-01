@@ -29,7 +29,7 @@ const bearer = (t) => ({ authorization: `Bearer ${t}` });
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'trapman-'));
   port = await freePort();
-  cfg = loadConfig({ TRAP_PORT: String(port), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_TRUST_PROXY: '1', TRAP_ALLOW: '10.9.9.9' });
+  cfg = loadConfig({ TRAP_PORT: String(port), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_TRUST_PROXY: '1', TRAP_ALLOW: '10.9.9.9', TRAP_COMPACT: '0' });
   app = await startApp(cfg, SECRET);
 });
 after(() => app.close());
@@ -692,7 +692,7 @@ test('a visitor that is shown thousands of hosts is still followed', async () =>
 });
 
 test('company name and token prefix are settings', async () => {
-  const p = await freePort(), own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: 'nordkai.localhost', TRAP_COMPANY: 'Nordkai <Lines>', TRAP_TOKEN_PREFIX: 'nk' }), SECRET, { persist: false });
+  const p = await freePort(), own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: 'nordkai.localhost', TRAP_COMPANY: 'Nordkai <Lines>', TRAP_TOKEN_PREFIX: 'nk', TRAP_COMPACT: '0' }), SECRET, { persist: false });
   try {
     const home = await request(`http://nordkai.localhost:${p}/`, { port: p });
     assert.match(home.text, /Nordkai &(lt|#60);Lines/);
@@ -810,7 +810,7 @@ test('the session cookie is random, kept when it comes back, and ties addresses 
 
 async function captured(run, env = {}) {
   const d = await mkdtemp(join(tmpdir(), 'trapman-')), p = await freePort();
-  const own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: d, TRAP_DELAY_MS: '0', TRAP_TRUST_PROXY: '1', TRAP_CAPTURE: '1', ...env }), SECRET);
+  const own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: d, TRAP_DELAY_MS: '0', TRAP_TRUST_PROXY: '1', TRAP_CAPTURE: '1', TRAP_COMPACT: '0', ...env }), SECRET);
   const ask = (host, path, headers = {}, opt = {}) => request(`http://${host ? `${host}.` : ''}${D}:${p}${path}`, { port: p, headers, ...opt });
   try { await run(ask, own, p); } finally { await own.close(); }
   const day = readdirSync(d).includes('capture') ? readdirSync(join(d, 'capture')) : [];
@@ -900,7 +900,7 @@ test('a 403 leads to a form, and its answers are kept', async () => {
 });
 
 test('the payments profile speaks of payments everywhere, on its own website name', async () => {
-  const p = await freePort(), base = 'foxtest.localhost', own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: base, TRAP_COMPANY: 'Foxtest Pay', TRAP_TOKEN_PREFIX: 'fox', TRAP_PROFILE: 'payments', TRAP_PORTAL: 'app' }), SECRET, { persist: false });
+  const p = await freePort(), base = 'foxtest.localhost', own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: base, TRAP_COMPANY: 'Foxtest Pay', TRAP_TOKEN_PREFIX: 'fox', TRAP_PROFILE: 'payments', TRAP_PORTAL: 'app', TRAP_COMPACT: '0' }), SECRET, { persist: false });
   try {
     const w = own.world, sid = w.hex(8, 'sid', '127.0.0.1'), seen = new Set(), queue = [];
     const add = (l, path) => { const k = `${l} ${path}`; if (!seen.has(k) && queue.length < 900) { seen.add(k); queue.push([l, path]); } };
@@ -928,7 +928,7 @@ test('the payments profile speaks of payments everywhere, on its own website nam
 });
 
 test('the games profile speaks of games everywhere, and of nothing else', async () => {
-  const p = await freePort(), base = 'owltest.localhost', own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: base, TRAP_COMPANY: 'Owltest Games', TRAP_TOKEN_PREFIX: 'owl', TRAP_PROFILE: 'games' }), SECRET, { persist: false });
+  const p = await freePort(), base = 'owltest.localhost', own = await startApp(loadConfig({ TRAP_PORT: String(p), DASH_PORT: '0', TRAP_DATA_DIR: dir, TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: base, TRAP_COMPANY: 'Owltest Games', TRAP_TOKEN_PREFIX: 'owl', TRAP_PROFILE: 'games', TRAP_COMPACT: '0' }), SECRET, { persist: false });
   try {
     const w = own.world, sid = w.hex(8, 'sid', '127.0.0.1'), seen = new Set(), queue = [], at = (l) => (l === 'www' ? base : `${l}.${base}`);
     const add = (l, path) => { const k = `${l} ${path}`; if (!seen.has(k) && queue.length < 900) { seen.add(k); queue.push([l, path]); } };

@@ -10,7 +10,7 @@ import { hunt, request } from '../scripts/client.js';
 
 const SECRET = 'test-secret-test-secret-test-secret', DAY = 86400e3;
 
-for (const TRAP_COMPACT of ['', '1']) test(`the hospital profile speaks of its own trade, and of nothing else${TRAP_COMPACT && ', at real size'}`, async () => {
+for (const TRAP_COMPACT of ['0', '1']) test(`the hospital profile speaks of its own trade, and of nothing else${TRAP_COMPACT === '1' ? ', at real size' : ''}`, async () => {
   const base = 'careview.localhost', own = await startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DOMAIN: base, TRAP_COMPANY: 'Careview Clinics', TRAP_TOKEN_PREFIX: 'owl', TRAP_PROFILE: 'hospital', TRAP_COMPACT }), SECRET, { persist: false }), p = own.port;
   try {
     const w = own.world, sid = w.hex(8, 'sid', '127.0.0.1'), seen = new Set(), queue = [], at = (l) => (l === 'www' ? base : `${l}.${base}`);
@@ -30,7 +30,7 @@ for (const TRAP_COMPACT of ['', '1']) test(`the hospital profile speaks of its o
     assert.ok(ok > 200, `${ok} pages`);
     for (const word of ['partner practices', 'clinic-managers', 'laboratory', 'roster', 'no emergency department']) assert.ok(said.includes(word), word);
     assert.match((await request(`http://${base}:${p}/referrals?ref=RH184220`, { port: p })).text, /RH184220: \w+, (imaging|laboratory|orthopaedics|cardiology|eye surgery) in \w+/);
-    if (!TRAP_COMPACT) { let steps = 0; for await (const s of hunt({ domain: base, port: p, tokenPrefix: 'owl', maxRequests: 300 })) { assert.ok(s.ok); steps++; } assert.ok(steps > 10); }
+    if (TRAP_COMPACT !== '1') { let steps = 0; for await (const s of hunt({ domain: base, port: p, tokenPrefix: 'owl', maxRequests: 300 })) { assert.ok(s.ok); steps++; } assert.ok(steps > 10); }
   } finally { await own.close(); }
 });
 

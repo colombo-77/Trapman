@@ -5,7 +5,7 @@ import { startApp } from '../src/app.js';
 import { isCallback } from '../src/traces.js';
 import { request } from '../scripts/client.js';
 
-const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
+const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_COMPACT: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
 
 test('only an address of their own at a callback service makes two visitors one operator', async () => {
   const app = await start({ TRAP_TRUST_PROXY: '1' });
