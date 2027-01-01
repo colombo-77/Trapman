@@ -373,9 +373,13 @@ class Stats {
     };
     // Hosts of one kind that pile up behind the same one become a single circle, and
     // so do those behind them. The way to the deepest host always stays drawn.
+    // The worklist keeps a deep host chain from eating up the stack: each level is
+    // drawn exactly as the recursive form did, in the same order.
     const draw = (min) => {
       const nodes = new Map();
-      const split = (labels, up) => {
+      const work = [[kids.get(null) ?? [], null]];
+      while (work.length) {
+        const [labels, up] = work.shift();
         const kinds = new Map();
         for (const l of labels) {
           const e = seen.get(l), alone = deep.has(l) || (min === MAP_GROUP && !depths.get(l));
@@ -384,14 +388,21 @@ class Stats {
           kinds.get(kind).push(l);
         }
         for (const [kind, list] of kinds) {
-          if (list.length < min || deep.has(kind)) { for (const l of list) { nodes.set(l, host(l, up)); split(kids.get(l) ?? [], l); } continue; }
+          if (list.length < min || deep.has(kind)) {
+            for (const l of list) {
+              nodes.set(l, host(l, up));
+              const below = kids.get(l) ?? [];
+              if (below.length) work.push([below, l]);
+            }
+            continue;
+          }
           const all = list.map((l) => seen.get(l)).filter(Boolean), more = list.map((l) => unseen.get(l)).filter(Boolean);
           nodes.set(kind, { label: kind, up, depth: depths.get(list[0]) ?? 0, group: list.length, auth: !!all[0]?.auth, requests: all.reduce((n, e) => n + e.requests, 0), last: all.reduce((n, e) => Math.max(n, e.last), 0) || null, ways: [],
             more: more.reduce((n, u) => n + u.more, 0), names: more.flatMap((u) => u.names).slice(0, MAP_NAMES), hosts: [...list].sort((a, b) => (seen.get(b)?.last ?? 0) - (seen.get(a)?.last ?? 0)).slice(0, GROUP_HOSTS).map((l) => host(l, up)) });
-          split(list.flatMap((l) => kids.get(l) ?? []), kind);
+          const below = list.flatMap((l) => kids.get(l) ?? []);
+          if (below.length) work.push([below, kind]);
         }
-      };
-      split(kids.get(null) ?? [], null);
+      }
       return nodes;
     };
     // However many hosts there are, the map stays small: the more, the sooner they are grouped.

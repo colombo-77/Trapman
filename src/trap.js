@@ -75,6 +75,9 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   }
   function allowance(key, now) {
     const b = bucketOf(key, now);
+    // The one that was used last goes last, so a flood of other keys cannot
+    // clear the bucket of a visitor that is being limited.
+    buckets.delete(key); buckets.set(key, b);
     b.level = Math.min(cfg.burst, b.level + ((now - b.at) / 1000) * cfg.rate);
     b.at = now;
     if (b.level < 1) return false;
@@ -112,12 +115,13 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   // Reads the body, up to a limit. It is checked for attack patterns and dropped,
   // unless the full record is on; that one hides passwords and card numbers.
   function swallow(req) {
+    // A body that was cut off on the way keeps what arrived: it is not one that was too long.
     return new Promise((resolve) => {
       let size = 0;
       const parts = [], text = () => Buffer.concat(parts).toString('latin1');
       req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { resolve(null); req.pause(); } else parts.push(c); });
       req.on('end', () => resolve(text()));
-      req.on('error', () => resolve(null));
+      req.on('error', () => resolve(text()));
       req.on('close', () => resolve(text()));
     });
   }

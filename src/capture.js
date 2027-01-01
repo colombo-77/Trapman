@@ -2,6 +2,7 @@ import { mkdir, open, readdir, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { makeCookie } from './cookie.js';
+import { unescaped } from './traces.js';
 
 async function needsLineBreak(file) {
   const { size } = await file.stat();
@@ -63,7 +64,11 @@ export class Capture {
       for (const [day, line] of this.queue.splice(0)) days.set(day, (days.get(day) || '') + line);
       let error = null;
       for (const [day, lines] of days) {
-        try { await this.writeDay(day, lines); } catch (e) { error ??= e.code || String(e); }
+        try { await this.writeDay(day, lines); } catch (e) {
+          error ??= e.code || String(e);
+          // The records of a day that could not be written are lost, and counted.
+          this.dropped += lines.split('\n').length - 1;
+        }
       }
       this.error = error;
     }
@@ -100,8 +105,8 @@ export class Capture {
 const KEEP = 8192, PENDING = 16 * 1024 * 1024;
 const SECRET = '(?:pass|pwd|secret|cvv|cvc|card|iban|ssn)';
 const FORM = new RegExp(`((?:^|[?&;\\s])[^=&\\s]{0,60}${SECRET}[^=&\\s]{0,60}=)(\\[hidden:\\w+\\]|[^&\\s]+)`, 'gi');
-const JSONISH = new RegExp(`("[^"\\n]{0,60}${SECRET}[^"\\n]{0,60}"\\s{0,5}:\\s{0,5})("(?:[^"\\\\]|\\\\.)*"|[\\d.]+)`, 'gi');
-const PART = new RegExp(`(name="[^"\\n]{0,60}${SECRET}[^"\\n]{0,60}"[^\\n]{0,200}\\n(?:[^\\r\\n]{1,200}\\r?\\n){0,4}\\r?\\n)([^\\r\\n]+)`, 'gi');
+const JSONISH = new RegExp(`("[^"\\n]{0,60}${SECRET}[^"\\n]{0,60}"\\s{0,5}:\\s{0,5})("(?:[^"\\\\]|\\\\.)*"|[\\d.]+|\\[(?:"(?:[^"\\\\]|\\\\.)*"\\s{0,5},?\\s{0,5}){0,20}\\])`, 'gi');
+const PART = new RegExp(`(name=(?:"[^"\\n]{0,60}${SECRET}[^"\\n]{0,60}"|[^\\s"=]{0,80}${SECRET}[^\\s"=]{0,80})[^\\n]{0,200}\\n(?:[^\\r\\n]{1,200}\\r?\\n){0,4}\\r?\\n)([^\\r\\n]+)`, 'gi');
 
 function luhn(digits) {
   let sum = 0;
@@ -142,7 +147,7 @@ const OPEN = new RegExp(QUOTE, 'iy'), VALUE = /(?:(?!%2[0267]|%0[AD]|\\["'nrtu])
 const TAG = /(<(?:[\w-]{1,20}:)?(?:passw|pwd|secret)[\w-]{0,40}(?:\s[^<>]{0,300})?>(?:<!\[CDATA\[)?)((?:(?!\]\]>)[^<]){1,300})(?=\]\]>|<\/)/gi, BEARER = /(\bbearer(?: |%20|\+))((?:[\w+/=.~-]|%2[BF]|%3D){16,})/gi, BASIC = /(\bbasic(?: |%20|\+))([\w+/=-]{6,})/gi;
 // WordPress and its like take a name and then a password, both without a label.
 const RPC = /<(?:value|string)>\s{0,9}(?:wp|metaWeblog|blogger|mt)\.\w|<methodName>\s{0,9}(?:wp|metaWeblog|blogger|mt)\./, RPC_PASS = /(?<=<string>[^<]{1,200}<\/string>\s{0,20}<\/value>\s{0,20}(?:<\/param>\s{0,20}<param>\s{0,20})?<value>\s{0,20}<string>)[^<]{1,200}/g;
-const PART_KEY = new RegExp(`(name="[^"\\n]{0,60}${TOKEN}[^"\\n]{0,60}"[^\\n]{0,200}\\n(?:[^\\r\\n]{1,200}\\r?\\n){0,4}\\r?\\n)([^\\r\\n]+)`, 'gi');
+const PART_KEY = new RegExp(`(name=(?:"[^"\\n]{0,60}${TOKEN}[^"\\n]{0,60}"|[^\\s"=]{0,80}${TOKEN}[^\\s"=]{0,80})[^\\n]{0,200}\\n(?:[^\\r\\n]{1,200}\\r?\\n){0,4}\\r?\\n)([^\\r\\n]+)`, 'gi');
 // Long enough, and neither a path nor a piece of SQL.
 const isKey = (v) => v.length >= 16 && /^(?:[\w+/=.~-]|\\\/|%2[BF]|%3D)+$/i.test(v) && !/\.\.|\+(?:union|select|and|or|order|from|sleep|where)\+/i.test(v);
 function hideNamed(s, hide) {
@@ -232,6 +237,41 @@ function hideLists(s, hide) {
   return parts.join('');
 }
 
+// A name or the sign after it may be written with escapes once or twice more. The name is
+// read after undoing them, so that an encoded one is caught as well. Scanned, not matched:
+// a run of escapes must not be tried as a name from every position in it.
+const ENCODED_NAME = /pass|pwd|secret|cvv|cvc|card|iban|ssn|token|api[_-]?key/i;
+const SEPARATORS = ['%253D', '%253d', '%253A', '%253a', '%3D', '%3d', '%3A', '%3a'];
+const NAMED = new Map(); // a chunk that was looked at once is not decoded again
+function hideEncoded(s, hide) {
+  let out = '', done = 0;
+  // A name of escapes is rare: the scan only runs where a '%' stands in the text.
+  if (!s.includes('%')) return s;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== '=' && s[i] !== '%') continue;
+    const sep = s[i] === '=' ? '=' : SEPARATORS.find((k) => s.startsWith(k, i));
+    if (!sep) continue;
+    // The name in front: letters and escapes, but no further separator of its own.
+    // A name is short, so a long chunk of escapes is not one and costs nothing.
+    const from = s.lastIndexOf('=', i - 1), start = Math.max(done - 1, from + 1, i - 60), chunk = s.slice(start, i);
+    if (!chunk || /%25/.test(chunk) || /[&\s"]/.test(chunk)) continue;
+    let named = NAMED.get(chunk);
+    if (named === undefined) {
+      // Cheap first: the plain name is there without any escape to undo.
+      named = ENCODED_NAME.test(chunk);
+      if (!named && chunk.includes('%')) { let plain = chunk; try { plain = unescaped(unescaped(chunk)); } catch { /* keep the raw form */ } named = ENCODED_NAME.test(plain); }
+      if (NAMED.size >= 500) NAMED.clear();
+      NAMED.set(chunk, named);
+    }
+    if (!named) continue;
+    const after = /^([^&\s"]+)/.exec(s.slice(i + sep.length));
+    if (!after || !(isKey(after[1]) || (after[1].length >= 8 && /^[\w+/=.~-]+$/.test(after[1]) && !/\.\.|\+(?:union|select|and|or|order|from|sleep|where)\+/i.test(after[1])))) continue;
+    out += s.slice(done, i + sep.length) + hide(after[1]);
+    done = i += sep.length + after[1].length;
+  }
+  return out + s.slice(done);
+}
+
 // Attackers try passwords, cards and mailboxes stolen from other people. Such a
 // value is replaced by a keyed mark: the same value gives the same mark, so that
 // reuse shows, and it cannot be turned back without the secret.
@@ -243,8 +283,11 @@ export function makeCensor(world) {
   const base = `.${String(world.base).replace(/:\d+$/, '').toLowerCase()}`, ours = (host) => `.${host.toLowerCase()}`.endsWith(base);
   const free = (s) => {
     let out = s.replace(JWT, (_, head, rest) => head + mark(rest)).replace(KEYS, mark).replace(PART_KEY, (all, k, v) => (isKey(v) ? k + hide(v) : all)).replace(TAG, (_, k, v) => k + hide(v));
+    out = hideEncoded(out, hide);
     if (RPC.test(out)) out = out.replace(RPC_PASS, hide);
-    out = hideNamed(out, hide).replace(BEARER, (all, k, v, i, s) => (s.startsWith('[hidden:', i + all.length) ? all : k + hide(v))).replace(BASIC, (all, k, v) => (Buffer.from(v, 'base64').includes(58) ? k + mark(v) : all));
+    // A card number may be written with dots as well as with spaces and dashes.
+    out = hideNamed(out, hide).replace(BEARER, (all, k, v, i, s) => (s.startsWith('[hidden:', i + all.length) ? all : k + hide(v))).replace(BASIC, (all, k, v) => (Buffer.from(v, 'base64').includes(58) ? k + mark(v) : all))
+      .replace(/(?<![\w-])\d{4}(?:\.\d{4}){3}(?![\w-])/g, (n) => (luhn(n.replace(/\D/g, '')) ? mark(n.replace(/\D/g, '')) : n));
     out = out.replace(IN_PLAIN_URL, (all, k, host, v) => (/^[^%]*\.|^localhost$|^$/i.test(host) && PORT.test(v) || /^\d{1,5}[?&]/.test(v) ? all : k + hide(v)));
     out = out.replace(IN_URL, (all, k, host, v) => (/\.|^localhost$|^$/i.test(host) && PORT.test(v) || /^\d{1,5}[?&]/.test(v) ? all : k + hide(v)));
     return hideMailPasswords(hideLists(out, hide), hide);
@@ -252,7 +295,7 @@ export function makeCensor(world) {
   // The part behind the @ stays. So do the people of the maze, and http://known.example@other.
   const mailboxes = (s) => s.replace(MAILBOX, (all, v, at, host, i) => (ours(host) || /^(?:git|root|\d{1,5}|\W+)$/i.test(v) || own.test(v) || /(?:\/\/|%2F%2F)$/i.test(s.slice(Math.max(0, i - 6), i)) ? all : mark(v.toLowerCase()) + at + host));
   const text = (s, login = false, named = false) => {
-    let out = hidePrivateKeys(String(s), mark).replace(FORM, (_, k, v) => k + hide(v)).replace(JSONISH, (_, k, v) => `${k}"${hide(v.replace(/^"|"$/g, ''))}"`).replace(PART, (_, k, v) => k + hide(v))
+    let out = hidePrivateKeys(String(s), mark).replace(FORM, (_, k, v) => k + hide(v)).replace(JSONISH, (_, k, v) => `${k}${/^\[/.test(v) ? `[${v.slice(1, -1).replace(/"(?:[^"\\]|\\.)*"/g, (q) => `"${hide(q.slice(1, -1))}"`)}]` : `"${hide(v.replace(/^"|"$/g, ''))}"`}`).replace(PART, (_, k, v) => k + hide(v))
       .replace(/(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])/g, (n) => (luhn(n.replace(/\D/g, '')) ? mark(n.replace(/\D/g, '')) : n));
     // Accounts for payments that visitors bring along belong to somebody.
     out = free(hideAccounts(out, mark));
@@ -265,7 +308,8 @@ export function makeCensor(world) {
       return rest.length ? `${scheme} ${own.test(v) ? v : mark(v)}` : mark(value);
     }
     if (name === 'cookie') return value.split(/;\s*/).map((c) => { const i = c.indexOf('='); return i < 0 ? mark(c) : cookie.mine(c) ? c : `${c.slice(0, i)}=${mark(c.slice(i + 1))}`; }).join('; ');
-    if (/token|api-?key|(?:auth|functions)-key|secret|password/.test(name)) return own.test(value) ? value : mark(value);
+    // Short names of their own count as well: x-pass, passphrase and such.
+    if (/token|api-?key|(?:auth|functions)-key|secret|password|passphrase|(?:^|[a-z-])pass$/.test(name)) return own.test(value) ? value : mark(value);
     // Honest crawlers say here whom to write to.
     return text(value, false, name === 'user-agent' || name === 'from');
   };
