@@ -26,8 +26,9 @@ const callbackId = (host) => host.replace(/(?:^|.*\.)([a-z0-9]{20})[a-z0-9]{13}(
 export function tracesOf({ raw, headers, httpVersion, query, body, base, trustProxy }) {
   const hosts = new Set(), names = [];
   // The address or name that the request was sent to is this server, whatever it is called.
+  // A callback address is not: whoever sends it there as well still gives it away.
   const sentTo = String(headers.host || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
-  const own = (h) => h === base || h.endsWith(`.${base}`) || h === sentTo;
+  const own = (h) => h === base || h.endsWith(`.${base}`) || (h === sentTo && !isCallback(h));
   const scan = (s) => { if (s) for (const re of [URL_HOST, BARE]) for (const m of s.slice(0, 16384).matchAll(re)) { const h = m[1].toLowerCase().replace(/[.-]+$/, ''); if (hosts.size < 5 && h.includes('.') && !own(h) && !COMMON.test(h)) hosts.add(callbackId(h)); } };
   scan(decoded(query || '')); scan(decoded(body || ''));
   for (let i = 0; i < raw.length; i += 2) {

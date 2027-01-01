@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import { learnedCsv } from './learn.js';
 
 const icon = readFileSync(new URL('./favicon.svg', import.meta.url));
@@ -59,7 +60,7 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     if (path === '/api/learned.csv') {
       const report = telemetry.view(run || 'all')?.knowledge.report();
-      return report ? send(200, 'text/csv; charset=utf-8', learnedCsv(report, { domain, company }), { 'Content-Disposition': 'attachment; filename="trapman-learned.csv"' }) : json(null);
+      return report ? send(200, 'text/csv; charset=utf-8', learnedCsv(report, { domain, company, server: [...telemetry.knowledge.calledBy, ...Object.values(networkInterfaces()).flat().filter((a) => !a.internal).map((a) => a.address)] }), { 'Content-Disposition': 'attachment; filename="trapman-learned.csv"' }) : json(null);
     }
     const net = /^\/api\/map\/([0-9a-f]{8})$/.exec(path);
     if (net) { const map = telemetry.map(net[1], run); return json(map && { domain, ...map }); }

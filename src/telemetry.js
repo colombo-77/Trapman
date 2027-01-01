@@ -249,6 +249,7 @@ class Stats {
     if (ev.cors) k.note(k.flaws, 'cors', ev.ts, s.flaws);
     const want = ev.host ? (ev.status === 404 ? shapeOf(ev.path) : null) : ev.name && /^[a-z0-9.-]+(:\d+)?$/i.test(ev.name) ? `host ${ev.name.toLowerCase().replace(/:\d+$/, '')}` : null;
     if (want) k.note(k.wanted, want, ev.ts, s.traits);
+    if (ev.at || (!ev.host && ev.name)) k.called(ev.at || ev.name);
   }
 
   // Sessions by the network they come from, the busiest first.

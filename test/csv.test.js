@@ -4,6 +4,8 @@ import { learnedCsv } from '../src/learn.js';
 import { tracesOf } from '../src/traces.js';
 import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
+import { Telemetry } from '../src/telemetry.js';
+import { Origins } from '../src/origin.js';
 import { request } from '../scripts/client.js';
 
 const empty = { techniques: [], traces: [], wanted: [], tools: [], flaws: [] };
@@ -35,6 +37,42 @@ test('nor does the address or name of the server get in', () => {
   const wanted = ['host ec2-203-0-113-77.cloud.test', 'host 203.0.113.77', 'host vault9.secretname7.example', '/admin'].map((name) => ({ name, sessions: 1, count: 1 }));
   const csv = learnedCsv({ ...empty, wanted }, trap);
   assert.doesNotMatch(csv, /203/); assert.match(csv, /,host vault9\.trap,/); assert.match(csv, /,\/admin,/);
+});
+
+test('a part of the name is enough to find the trap, so parts are left out as well', () => {
+  const csv = (domain, company, ...names) => learnedCsv({ ...empty, wanted: names.map((name) => ({ name, sessions: 1, count: 1 })) }, { domain, company }).split('\r\n').slice(1, -1).map((l) => l.split(',')[2]);
+  assert.deepEqual(csv('secretname7.example', 'Harbour & Vale 7', '/harbour.zip', '/old/Vale', '/harbourmaster'), ['/trap.zip', '/old/trap', '/trapmaster']);
+  assert.deepEqual(csv('harbour-vale.example', '', '/harbourvale.zip', '/harbour_vale.sql', '/harbour-vale', '/vale.tar'), ['/trap.zip', '/trap.sql', '/trap', '/trap.tar']);
+  assert.deepEqual(csv('app.lomondgate.example', '', '/lomondgate.zip', '/app.js', 'host db.app.lomondgate.example'), ['/trap.zip', '/app.js', 'host db.trap']);
+  assert.deepEqual(csv('tarnwick.example', 'Tarnwick Freight', '/freight', '/shop', '/tarnwick-freight.sql', '/tarnwickfreight'), ['/freight', '/shop', '/trap.sql', '/trap'], 'what stands in many names stays');
+  assert.deepEqual(csv('my.example', '', '/my.zip', '/mysql'), ['/trap.zip', '/mysql']);
+});
+
+test('the address of the server is left out, also from a log written before', async () => {
+  const t = new Telemetry({ dir: null, maxLogBytes: 1e6, origins: new Origins() }), ev = (sid, more) => t.apply({ sid, ip: '192.0.2.1', ts: 1, ua: 'x', method: 'GET', path: '/', status: 200, bytes: 1, ...more });
+  ev('00000001', { host: 'www', bare: true, at: '203.0.113.77:80' }); ev('00000002', { host: null, name: 'box7.cloud.test' });
+  ev('00000003', { host: 'www', trace: { hosts: ['203.0.113.77', 'ec2-203-0-113-77.compute.test', '77.113.0.203.rev.test', 'box7.cloud.test', '198.51.100.9', 'abc.oast.fun'] } });
+  ev('00000004', { host: 'www', path: '/backup-203.0.113.77.zip', status: 404 }); ev('00000005', { host: null, name: 'abc.oast.fun' });
+  const csv = learnedCsv(t.knowledge.report(), { ...trap, server: [...t.knowledge.calledBy] });
+  assert.doesNotMatch(csv, /203.0.113|113.0.203|box7/); assert.match(csv, /,198\.51\.100\.9,/); assert.match(csv, /,abc\.oast\.fun,/, 'a callback address sent as the host is no name of ours');
+  assert.doesNotMatch(learnedCsv({ ...empty, traces: [{ kind: 'Forwarded for, as claimed', name: '2001:db8::7', sessions: 1, count: 1 }] }, { server: ['2001:db8::7'] }), /2001/);
+  // By name, with the address in the Referer, while somebody else came by address.
+  const app = await startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0' }), 'test-secret-test-secret-test-secret', { persist: false });
+  try {
+    const cookie = app.access.login(app.access.issue()).split(';')[0];
+    await request('http://203.0.113.77/', { port: app.port }); await request('http://www.tarnwick.localhost/', { port: app.port, headers: { referer: 'http://203.0.113.77/login' } });
+    const { text } = await request(`http://localhost:${app.dashPort}/api/learned.csv`, { port: app.dashPort, headers: { cookie } });
+    assert.match(text, /^what,/); assert.doesNotMatch(text, /203\.0/);
+  } finally { await app.close(); }
+});
+
+test('two visitors with one callback address stay linked when they send it as the host too', () => {
+  const host = 'k3jd9.oast.fun', headers = { host };
+  const { trace } = tracesOf({ raw: ['Host', host], headers, httpVersion: '1.1', query: `?u=http://${host}/`, base: 'trap.example' });
+  assert.deepEqual(trace.hosts, [host]);
+  const t = new Telemetry({ dir: null, maxLogBytes: 1e6, origins: new Origins() });
+  for (const sid of ['00000001', '00000002']) t.apply({ sid, ip: '192.0.2.1', ts: 1, ua: 'x', method: 'GET', host: 'www', path: '/', status: 200, bytes: 1, trace });
+  assert.equal(t.all.operators().length, 1);
 });
 
 test('the dashboard gives the table to whoever is signed in, for one run or for all', async () => {
