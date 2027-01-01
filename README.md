@@ -271,6 +271,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_RATE`, `TRAP_BURST` | `25`, `80` | Requests per second and burst for each client |
 | `TRAP_MAX_ACTIVE` | `300` | Requests at once, all clients |
 | `TRAP_DELAY_MS` | `250` | Upper bound of the random delay |
+| `TRAP_TARPIT_MS` | `0` | Extra wait for visitors that have followed bait, longer the deeper they are. This is its upper bound, at most `1500`; `0` is off |
 | `TRAP_MAX_LOG_MB` | `200` | At this size logging to disk stops; the dashboard says so |
 | `TRAP_CAPTURE` | | `1` turns on the full capture |
 | `TRAP_ADAPT` | | `1` lets the maze follow its visitors |

@@ -60,6 +60,8 @@ export function loadConfig(env = process.env) {
     allow: allowed(env.TRAP_ALLOW || ''),
     rate: number(env, 'TRAP_RATE', 25, 0.1, 10000), burst: number(env, 'TRAP_BURST', 80, 1, 100000),
     maxActive: number(env, 'TRAP_MAX_ACTIVE', 300, 1, 10000, true), delayMs: number(env, 'TRAP_DELAY_MS', 250, 0, 5000),
+    // Less than the two seconds from which on a pause counts as thinking, see diagnosis.js.
+    tarpitMs: number(env, 'TRAP_TARPIT_MS', 0, 0, 1500),
     maxLogBytes: number(env, 'TRAP_MAX_LOG_MB', 200, 1, 10000) * 1024 * 1024,
     // Off by default: the full record holds personal data of whoever sends it.
     capture: env.TRAP_CAPTURE === '1', maxCaptureBytes: number(env, 'TRAP_MAX_CAPTURE_MB', 2000, 1, 100000) * 1024 * 1024,
