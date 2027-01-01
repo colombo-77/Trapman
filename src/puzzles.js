@@ -243,8 +243,8 @@ keys/       Deploy keys, passphrase with ${who}.
       case '/handover/keys/': return folder(path, Array.from({ length: pems(label) }, (_, i) => keyName(label, i + 1)));
     }
     if ((m = /^\/handover\/notes\/note-(\d{3})\.enc$/.exec(path)) && Number(m[1]) >= 1 && Number(m[1]) <= notes(label)) { mark(ctx, 'note', 'open'); return note(ctx, Number(m[1])); }
-    if ((m = /^\/handover\/wallets\/metamask-vault-[a-z]+-(\d{2})\.json$/.exec(path)) && Number(m[1]) <= wallets(label) && path.endsWith(`/${vaultName(label, Number(m[1]))}`)) { mark(ctx, 'wallet', 'open'); return wallet(ctx, Number(m[1])); }
-    if ((m = /^\/handover\/keys\/[a-z-]+-(\d{1,2})\.pem$/.exec(path)) && Number(m[1]) <= pems(label) && path.endsWith(`/${keyName(label, Number(m[1]))}`)) { mark(ctx, 'key', 'open'); return text(pem(label, Number(m[1]))); }
+    if ((m = /^\/handover\/wallets\/metamask-vault-[a-z]+-(\d{2})\.json$/.exec(path)) && Number(m[1]) >= 1 && Number(m[1]) <= wallets(label) && path.endsWith(`/${vaultName(label, Number(m[1]))}`)) { mark(ctx, 'wallet', 'open'); return wallet(ctx, Number(m[1])); }
+    if ((m = /^\/handover\/keys\/[a-z-]+-(\d{1,2})\.pem$/.exec(path)) && Number(m[1]) >= 1 && Number(m[1]) <= pems(label) && path.endsWith(`/${keyName(label, Number(m[1]))}`)) { mark(ctx, 'key', 'open'); return text(pem(label, Number(m[1]))); }
     return null;
   }
   return { answer, has, records: dossiers.records };

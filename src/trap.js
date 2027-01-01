@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
-import { headerAttacks, stepsUp, techniquesOf } from './learn.js';
+import { headerAttacks, sidesteps, stepsUp, techniquesOf } from './learn.js';
 import { makeCensor } from './capture.js';
 import { tracesOf } from './traces.js';
 import { pageKind } from './adapt.js';
@@ -19,6 +19,8 @@ const CRAWLERS = new RegExp([
 const MAX_BODY = 64 * 1024;
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS']);
 
+// Some proxies name the port as well: 192.0.2.1:4711 or [2001:db8::1]:4711.
+const withoutPort = (ip) => ip.replace(/^\[([0-9a-f:.]+)\](?::\d{1,5})?$/i, '$1').replace(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/, '$1');
 const plainIp = (ip) => String(ip || '').replace(/^::ffff:/, '');
 // An IPv6 client owns a whole /64, so that is the unit of a session.
 export function clientKey(ip) {
@@ -32,6 +34,15 @@ export function clientKey(ip) {
 // Most scanners go through addresses and know no name. Like the first site of an
 // ordinary web server, the website answers them, and its links name the rest.
 const byAddress = (h) => !h || /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])(:\d{1,5})?$/i.test(h);
+
+// GET http://somebody-else.example/ asks whether this is an open proxy. A full address of our
+// own is in order, and so is one by number, when the request names the same one as its host.
+function elsewhere(req, url, base) {
+  if (!/^[a-z][a-z\d+.-]{0,20}:\/\//i.test(req.url) || !url.hostname) return false;
+  const name = url.hostname.replace(/\.$/, ''), own = base.replace(/:\d+$/, '');
+  if (name === own || name.endsWith(`.${own}`)) return false;
+  return !(byAddress(url.host) && url.host === String(req.headers.host || '').toLowerCase().replace(/:80$/, ''));
+}
 
 // What the web server says to a request it cannot read, with TRAP_COMPACT=1.
 function unreadable(code) {
@@ -56,7 +67,12 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   function flush() { for (const b of [...untold]) tell(b); }
   function bucketOf(key, now) {
     let b = buckets.get(key);
-    if (!b) {
+    if (b) {
+      // A bucket that is still in use moves to the newest end, so the cap of 20000
+      // reaches an idle one first. It is a preference, not a guarantee: 20000
+      // other keys can still push it out.
+      buckets.delete(key); buckets.set(key, b);
+    } else {
       if (buckets.size >= 20000) { const [old, o] = buckets.entries().next().value; tell(o); buckets.delete(old); }
       buckets.set(key, b = { level: cfg.burst, at: now });
     }
@@ -73,7 +89,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
 
   function address(req) {
     if (cfg.trustProxy) {
-      const last = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+      const last = withoutPort(String(req.headers['x-forwarded-for'] || '').split(',').pop().trim());
       if (/^[0-9a-f.:]{3,45}$/i.test(last)) return plainIp(last);
     }
     return plainIp(req.socket.remoteAddress);
@@ -149,7 +165,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     else if (!v && req.method === 'OPTIONS') out = { status: 204, type: 'text/plain', body: '', headers: { Allow: 'GET, HEAD, POST, OPTIONS' } };
     else if (!v && !METHODS.has(req.method)) out = { status: 405, type: 'application/json', body: `${JSON.stringify({ error: 'method_not_allowed', request_id: requestId })}\n`, headers: { Allow: 'GET, HEAD, POST, OPTIONS' } };
     else {
-      techniques = [...new Set([...searched(), ...headerAttacks(req.headers)])];
+      techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
       const token = credential(req, url);
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
@@ -176,6 +192,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
       }
     }
 
+    if (free && !out.skip && elsewhere(req, url, world.base)) techniques.push('Open proxy probing');
     if (v && free && !out.skip) stray = strayIn(req, url, path, sent, [sid, issuer]);
 
     // Short, random and unrelated to the page size: slow answers that grow with
@@ -192,7 +209,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
       // Only a visitor that already has a session gets no new cookie.
       // One web server stands in front of all; what is behind it may differ.
       const label = host?.label ?? 'www', set = session || out.server ? null : cookie.issue(sid, label);
-      res.writeHead(out.status, STATUS_CODES[out.status], {
+      res.writeHead(out.status, out.says ?? STATUS_CODES[out.status], {
         Server: 'nginx',
         ...(v ? {} : { 'X-Powered-By': 'Express', 'X-Request-Id': requestId, 'X-Robots-Tag': 'noindex, nofollow' }),
         ...(set ? { 'Set-Cookie': set } : {}), ...cors,
@@ -252,7 +269,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     const full = active >= cfg.maxActive ? 503 : at >= Math.max(4, cfg.maxActive / 5) ? 429 : 0;
     if (full) {
       if (!cfg.allow.has(address(req))) missed(bucketOf(from, Date.now()), { sid: world.hex(8, 'sid', from), ip: from, ua: String(req.headers['user-agent'] || '').slice(0, 200), method: req.method, host: byAddress(req.headers.host) ? 'www' : world.resolve(req.headers.host)?.label ?? null, path: req.url.split('?')[0].slice(0, 300), status: 429, bytes: 0, auth: false });
-      const { type, body } = page(full); res.writeHead(full, { Server: 'nginx', 'Retry-After': '5', Connection: 'close', ...(body ? { 'Content-Type': type } : {}) }).end(body); req.resume(); return;
+      const { type, body, says } = page(full); res.writeHead(full, says ?? STATUS_CODES[full], { Server: 'nginx', 'Retry-After': '5', Connection: 'close', ...(body ? { 'Content-Type': type } : {}) }).end(body); req.resume(); return;
     }
     active++; busy.set(from, at + 1);
     req.socket.trapCount = (req.socket.trapCount || 0) + 1;

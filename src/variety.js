@@ -16,7 +16,7 @@ const LAST = words(`Berg Novak Lindqvist Haas Moreau Kovač Sandell Weiss Dahl P
   Smit Mulder Bos Vos Peters Hendriks Kok Schouten Willems Jacobs Mertens Wouters Goossens Korhonen Nieminen Mäkinen Hämäläinen Laine Heikkinen Koskinen Bērziņš Ozoliņš Liepiņš Kask Mägi Kazlauskas Petrauskas Stankevičius Svoboda Novotný Dvořák Černý Procházka Kučera Jurić Babić Marić Ivanov Dimitrov Georgiev Popescu Ionescu Stan
   Bianchi Esposito Romano Colombo Ricci Greco Fernández González López Martínez Sánchez Pérez Silva Santos Ferreira Pereira Oliveira Martin Bernard Laurent Lefebvre Roux Fournier Girard Mercier Yılmaz Kaya Demir Nguyen Khan Ali Hassan Ahmadi Singh Kumar`);
 // As it is written in an address.
-const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[øłıæß]/gi, (c) => ({ ø: 'o', Ø: 'O', ł: 'l', Ł: 'L', ı: 'i', æ: 'ae', Æ: 'Ae', ß: 'ss' })[c] ?? 'i');
+export const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[øłıæß]/gi, (c) => ({ ø: 'o', Ø: 'O', ł: 'l', Ł: 'L', ı: 'i', æ: 'ae', Æ: 'Ae', ß: 'ss' })[c] ?? 'i');
 export const TOWNS = words('Gdansk Malmo Hamburg Rotterdam Riga Turku Aarhus Antwerp Bilbao Trieste Gothenburg Helsinki Tallinn Klaipeda Szczecin Kiel Oslo Bergen Genoa Koper Constanta Prague Warsaw Bremen Lubeck Rostock Stavanger Esbjerg Ghent Porto Nantes Marseille Valencia Rijeka Varna Vilnius Poznan Brno Linz Basel');
 
 const SPOTS = ['the office', 'the night shift', 'the partner desk', 'support', 'the finance team', 'the auditors'];
@@ -46,12 +46,15 @@ const LEAD = ['You can see it on {url} , token {token} .', 'I use {token} on {ur
 const NOLEAD = ['More in my message of {back}.', 'The details are in what I sent on {back}.', 'See also my mail of {back}, from before the change.', '', '', '', ''];
 const HI = ['Hello,', 'Hi {first},', 'Good morning,', '{first},', 'Hi,', 'Dear {first},', 'Hello {first},'], BYE = ['Regards,', 'Thanks,', 'Best regards,', 'Thank you,', 'Best,', 'Kind regards,'];
 
+const ENGLISH = { more, hi: HI, bye: BYE, lead: LEAD, nolead: NOLEAD };
+
 // Words that a real system may well have as a path. Nonsense is never answered.
 const PATHS = new Set(words('account accounts admin api archive assets audit auth backup batch billing cache callback client clients config console customer customers dashboard data db debug docs download downloads events export exports feed files graph history hooks images import info internal invoice invoices items jobs keys ledger legacy list logs manage media member messages metrics mobile monitor node notifications old order orders panel partner payment payments permissions ping private process profile profiles public queue records report reports resource resources rest roles rules schedule search secure server service services session sessions settings shared staff staging stats status storage stream support sync system tasks team templates temp test tools transactions upload uploads user users v1 v2 v3 vault version web webhook webhooks worker workers'));
 
 // The pages of the web server that stands in front of everything.
+// nginx has words of its own for some of them, in the page and in the status line alike.
 const SAYS = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 405: 'Not Allowed', 413: 'Request Entity Too Large', 429: 'Too Many Requests', 500: 'Internal Server Error', 503: 'Service Temporarily Unavailable' };
-export const serverPage = (status) => ({ status, type: 'text/html', body: `<html>\r\n<head><title>${status} ${SAYS[status]}</title></head>\r\n<body>\r\n<center><h1>${status} ${SAYS[status]}</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n` });
+export const serverPage = (status) => ({ status, says: SAYS[status], type: 'text/html', body: `<html>\r\n<head><title>${status} ${SAYS[status]}</title></head>\r\n<body>\r\n<center><h1>${status} ${SAYS[status]}</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n` });
 
 export function makeVariety(world, tokens, company) {
   const { int, pick, chance, hex, base, kind } = world, unit = company.unit;
@@ -61,13 +64,13 @@ export function makeVariety(world, tokens, company) {
   // ---- people: number 17 is the same person on every system of one part
   const unitary = (...key) => (1 + int(1e6, ...key)) / 1000002;
   // Teams are of different size. What everybody earns depends on them, too.
-  const LARGE = { Treasury: 5, Settlement: 9, Billing: 9, Platform: 20, Risk: 8, Data: 8, Support: 19, Integrations: 10, Customs: 10, Fleet: 13, Warehouse: 18, Gameplay: 22, Art: 14, QA: 12, Publishing: 7 }, TEAMS = [...world.profile.teams.map((t) => [t, LARGE[t] ?? 9]), ['Finance', 4], ['People', 4], ['Legal', 2], ['Management', 2]], PEOPLE = TEAMS.reduce((a, [, k]) => a + k, 0);
+  const LARGE = { Treasury: 5, Settlement: 9, Billing: 9, Platform: 20, Risk: 8, Data: 8, Support: 19, Integrations: 10, Customs: 10, Fleet: 13, Warehouse: 18, Gameplay: 22, Art: 14, QA: 12, Publishing: 7, Nursing: 38, Radiology: 9, Laboratory: 14, Pharmacy: 6, Fulfilment: 26, Buying: 8, Marketing: 7 }, TEAMS = [...world.profile.teams.map((t) => [t, LARGE[t] ?? 9]), ['Finance', 4], ['People', 4], ['Legal', 2], ['Management', 2]], PEOPLE = TEAMS.reduce((a, [, k]) => a + k, 0);
   const teamOf = (x) => { for (const [t, k] of TEAMS) if ((x -= k) < 0) return t; };
-  const TECH = ['Platform', 'Data', 'Integrations'], WAGE = { Management: 2.1, Legal: 1.4, Platform: 1.3, Data: 1.25, Treasury: 1.25, Integrations: 1.2, Risk: 1.15, Finance: 1.1, Support: 0.82, Warehouse: 0.8, Gameplay: 1.2, QA: 0.85 };
+  const TECH = ['Platform', 'Data', 'Integrations'], WAGE = { Management: 2.1, Legal: 1.4, Platform: 1.3, Data: 1.25, Treasury: 1.25, Integrations: 1.2, Risk: 1.15, Finance: 1.1, Support: 0.82, Warehouse: 0.8, Gameplay: 1.2, QA: 0.85, Nursing: 0.9, Pharmacy: 1.1, Fulfilment: 0.8 };
   // How likely somebody of a team is in a group.
   const MEMBERS = {
     'domain-admins': { Platform: 0.03 }, 'payments-approvers': { Treasury: 0.25, Finance: 0.2, Settlement: 0.05, Management: 0.25 }, treasury: { Treasury: 0.93, Finance: 0.06, Management: 0.1 }, 'backup-operators': { Platform: 0.07, Data: 0.03 },
-    'vpn-users': { Platform: 0.8, Data: 0.7, Integrations: 0.75, Management: 0.9, Support: 0.12, other: 0.25 }, [world.profile.managers]: { Settlement: 0.2, Customs: 0.2, Warehouse: 0.15, Support: 0.08, Gameplay: 0.08, Art: 0.08, QA: 0.15, Publishing: 0.2 }, developers: { Platform: 0.94, Data: 0.92, Integrations: 0.94, Gameplay: 0.9 }, hr: { People: 0.95, Management: 0.08 },
+    'vpn-users': { Platform: 0.8, Data: 0.7, Integrations: 0.75, Management: 0.9, Support: 0.12, other: 0.25 }, [world.profile.managers]: { Settlement: 0.2, Customs: 0.2, Warehouse: 0.15, Support: 0.08, Gameplay: 0.08, Art: 0.08, QA: 0.15, Publishing: 0.2, Nursing: 0.08, Radiology: 0.1, Laboratory: 0.08, Fulfilment: 0.15, Buying: 0.1 }, developers: { Platform: 0.94, Data: 0.92, Integrations: 0.94, Gameplay: 0.9 }, hr: { People: 0.95, Management: 0.08 },
   };
   const belongs = (group, team) => MEMBERS[group][team] ?? MEMBERS[group].other ?? 0;
   const heads = (u) => (u ? 90 + int(560, 'heads', u) : 1400 + int(700, 'heads', 0));
@@ -78,6 +81,12 @@ export function makeVariety(world, tokens, company) {
     return (...key) => { const x = unitary(what, ...key) * sums.at(-1); let low = 0, high = list.length - 1; while (low < high) { const mid = Math.ceil((low + high) / 2); if (sums[mid] <= x) low = mid; else high = mid - 1; } return list[low]; };
   };
   const firstName = common(FIRST, 'first name'), lastName = common(LAST, 'last name');
+  // In a part with a language of its own most people have names from there, and two of
+  // them write to each other in that language. With anybody else they write English.
+  const native = new Map();
+  const local = (u, k) => { const t = company.tongue(u); return t && int(100, 'local', u, k) < 88 ? t : null; };
+  const namesOf = (t) => { if (!t) return [firstName, lastName]; if (!native.has(t)) native.set(t, [common(t.first, 'first name'), common(t.last, 'last name')]); return native.get(t); };
+  const between = (label, pair) => { const u = unit(label); return pair.every((n) => local(u, n)) ? company.tongue(u) : null; };
   // Two people can have the same name: the one who came later has a number in the
   // address. So the list of a part is made from the start, up to whoever is asked for.
   const rosters = new Map(); let listed = 0;
@@ -88,8 +97,9 @@ export function makeVariety(world, tokens, company) {
       rosters.set(u, r = { list: [], used: new Map() });
     }
     while (r.list.length < n) {
-      const k = r.list.length + 1, j = joint(u), place = company.place(u), first = firstName('staff', u, k); let last = lastName('staff', u, k);
-      if (int(40, 'two names', u, k) === 0) { const more = lastName('second', u, k); if (more !== last) last += `-${more}`; }
+      const k = r.list.length + 1, j = joint(u), place = company.place(u), [given, family] = namesOf(local(u, k)), first = given('staff', u, k); let last = family('staff', u, k);
+      // Two surnames with a hyphen are not usual in a part with a language of its own.
+      if (!local(u, k) && int(40, 'two names', u, k) === 0) { const more = family('second', u, k); if (more !== last) last += `-${more}`; }
       const [a, b] = [first, last].map((x) => plain(x).toLowerCase()), times = (r.used.get(`${a} ${b}`) ?? 0) + 1, no = times > 1 ? times : '';
       r.used.set(`${a} ${b}`, times); listed++;
       r.list.push({ name: `${first} ${last}`, login: `${a}${j}${b}${no}`, email: `${a}.${b}${no}@${place ? `${place}.` : ''}${base}`, team: teamOf(int(PEOPLE, 'team', u, k)) });
@@ -140,7 +150,8 @@ export function makeVariety(world, tokens, company) {
     const k = Math.floor((150 + int(250, label, 'payees')) * unitary('payee', label, n) ** 2.4), town = pick(TOWNS, 'payee town', label, k), name = `${town} ${pick(TRADES, 'payee trade', label, k)}`;
     return { name, account: `${landOf[town]}** **** **** ${String(int(10000, 'payee account', name)).padStart(4, '0')}`, size: [0.2, 0.4, 0.7, 1, 1, 1.4, 2.5, 6][int(8, 'payee size', name)] };
   }
-  const news = (n, usual) => pick([...usual, ...usual, 'New contact for', 'Holiday times in', 'Longer hours for support in', 'Statements move online for', 'New team in', 'Office moves in', 'Interruption resolved in', 'Test payments from', 'Thank you to our partners in'], 'newst', n);
+  // A shared headline that a trade had better not use is left out: see unsaid in its profile.
+  const news = (n, usual) => pick([...usual, ...usual, 'New contact for', 'Holiday times in', 'Longer hours for support in', 'Statements move online for', 'New team in', 'Office moves in', 'Interruption resolved in', 'Test payments from', 'Thank you to our partners in'].filter((t) => !world.profile.unsaid?.includes(t)), 'newst', n);
   // What somebody earns, a little more every year, and where it goes. Everybody of one
   // part gets the raise in the same month.
   const raises = (label, month) => { const at = pick([0, 3, 3, 6], 'month of the raise', unit(label)), now = new Date(world.epoch); return Math.floor((now.getUTCFullYear() * 12 + now.getUTCMonth() - at) / 12) - Math.floor((month - at) / 12); };
@@ -160,11 +171,13 @@ export function makeVariety(world, tokens, company) {
   // Who gets one: those who are in the accounts of somebody else's company do not.
   const paid = new Map();
   function payroll(u) { let l = paid.get(u); if (!l) { if (paid.size >= 200) paid.clear(); paid.set(u, l = Array.from({ length: heads(u) }, (_, i) => i + 1).filter((n) => !guest(u, n))); } return l; }
+  // Who works in a part abroad has an account in that country.
+  const paidTo = (u, who) => { const last = String(int(10000, 'paid to', u, who)).padStart(4, '0'), land = company.tongue(u)?.land; return land ? `${land}** **** **** ${last}` : bank(last, 'paid to', u, who); };
   const slips = (label, now) => payroll(unit(label)).length * Math.max(0, monthAt(Math.max(now ?? 0, world.epoch)) - monthAt(world.epoch));
   function payslip(label, n) {
     const list = payroll(unit(label)), all = list.length, first = world.size(40000, 6000, label, 'records'), late = n > first, x = late ? n - first - 1 : first - n;
     const who = list[late ? x % all : all - 1 - (x % all)], age = Math.floor(x / all), p = member(unit(label), who), last = monthAt(world.epoch) - 1, of = late ? last + 1 + age : last - age, month = new Date(Date.UTC(Math.floor(of / 12), of % 12, 1));
-    return { employee: p.name, team: p.team, gross_eur: salary(label, who, raises(label, of)), account: bank(String(int(10000, 'paid to', unit(label), who)).padStart(4, '0'), 'paid to', unit(label), who), period: month.toISOString().slice(0, 7) };
+    return { employee: p.name, team: p.team, gross_eur: salary(label, who, raises(label, of)), account: paidTo(unit(label), who), period: month.toISOString().slice(0, 7) };
   }
   // Any key may name the host, and with it the part that the person works for.
   const unitIn = (key) => { for (const k of key) if (typeof k === 'string') { const p = company.parse(k); if (p) return p.unit; } return 0; };
@@ -248,9 +261,10 @@ export function makeVariety(world, tokens, company) {
   // ---- texts
   // text is what the message is about; a few sentences around it differ each time.
   function mail(label, key, v) {
+    const t = v.tongue ?? ENGLISH;
     const say = (what, list) => pick(list, label, 'say', what, key), n = v.plain ? 0 : [0, 0, 0, 1, 1][int(5, label, 'long', key)], whole = v.text[0].toUpperCase() + v.text.slice(1);
-    const plain = v.plain, middle = Array.from({ length: n }, (_, i) => more(pick, label, 'more', key, i)).join(' '), end = plain || (!v.token && !v.back) ? '' : say('end', v.token ? LEAD : NOLEAD);
-    return fill(`${say('hi', HI)}\n\n${whole}\n${middle ? `\n${middle}\n` : ''}${end ? `\n${end}\n` : ''}\n${say('bye', BYE)}\n{from}\n{team}, {home}\n`, { ...v });
+    const plain = v.plain, middle = Array.from({ length: n }, (_, i) => t.more(pick, label, 'more', key, i)).join(' '), end = plain || (!v.token && !v.back) ? '' : say('end', v.token ? t.lead : t.nolead);
+    return fill(`${say('hi', t.hi)}\n\n${whole}\n${middle ? `\n${middle}\n` : ''}${end ? `\n${end}\n` : ''}\n${say('bye', t.bye)}\n{from}\n{team}, {home}\n`, { ...v });
   }
   // A bcrypt hash has two characters that can only have certain values.
   const crypt = (s) => `${s.slice(0, 21)}${'.Oeu'[s.charCodeAt(21) % 4]}${s.slice(22, 52)}${'.CGKOSWaeimquy26'[s.charCodeAt(52) % 16]}`;
@@ -263,7 +277,7 @@ export function makeVariety(world, tokens, company) {
   const print = (...key) => Buffer.from(hex(64, ...key), 'hex').toString('base64').replace('=', '');
 
   return {
-    address, print, refuse, options, robots, home, release, commitOf, builtAt, stranger, among, TECH, belongs, ticket, ownerOf, patched, critical, asset, payment, note, account, news, payee, joined, years, article: (title, v, ...key) => bulletin(pick, title, v, ...key), PAID, usual, salary, earns, payslip, slips, slipDay, balance, townOf,
+    address, print, refuse, options, robots, home, release, commitOf, builtAt, stranger, among, TECH, belongs, ticket, ownerOf, patched, critical, asset, payment, note, account, news, payee, joined, years, article: (title, v, ...key) => bulletin(pick, title, v, ...key), PAID, usual, salary, earns, payslip, slips, slipDay, balance, townOf, between, tongue: (label) => company.tongue(unit(label)),
     heads: (label) => heads(unit(label)), member: (label, n) => member(unit(label), n), one, isMail, fault, css, dress, gear, mail, crypt, size, bank, 
     // Copies of one system have the same paths. Application servers are no copies, and
     // there are many of them: each has its own.

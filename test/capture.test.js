@@ -142,3 +142,17 @@ test('no input is slow', () => each((c) => {
     assert.ok(ms < 700, `${JSON.stringify(s)}: ${Math.round(ms)} ms`);
   }
 }));
+
+test('a long run of commas or semicolons inside a value is read in one pass', () => each((c) => {
+  const cost = (s) => { let best = Infinity; for (let i = 0; i < 3; i++) { const began = process.cpuUsage(); c.body(s, false); const { user, system } = process.cpuUsage(began); best = Math.min(best, (user + system) / 1000); } return best; };
+  const plain = cost(`password: ${'a'.repeat(65000)}x`);
+  for (const run of [',', ';', ',;']) { const ms = cost(`password: ${run.repeat(65000 / run.length)}x`); assert.ok(ms < plain * 8 + 100, `${run}: ${Math.round(ms)} ms vs ${Math.round(plain)} ms`); }
+}));
+
+test('a value after "password: " ends where the word ends', () => each((c) => {
+  const a = 'a'.repeat(4090), commas = ','.repeat(20);
+  for (const [s, rest] of [['a;b,c,, next', ',, next'], ['a;b,c;,', ';,'], ['a,b"c', '"c'], ['a,b\\nc', '\\nc'], ['<1,2 x', ' x'], [`${a}${commas} x`, `${commas} x`], [`${a}${commas}x`, `${commas.slice(6)}x`]]) {
+    assert.match(c.text(`password: ${s}`), /^password: \[hidden:\w+\]/, s.slice(-30)); assert.ok(c.text(`password: ${s}`).endsWith(`]${rest}`), s.slice(-30));
+  }
+  for (const s of [',,,;', ',, next', '<b>x']) assert.equal(c.text(`password: ${s}`), `password: ${s}`);
+}));

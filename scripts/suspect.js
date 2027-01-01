@@ -89,6 +89,13 @@ while (sent < max && order.length) {
   }
   if (site.todo.length) order.push(label);
 }
+// The page of a web server and its status line say the same. Asked for as scanners do it.
+const unlike = new Set();
+for (const [label, method, size] of [['www', 'PUT', 0], ['www', 'DELETE', 0], ['www', 'POST', 70000], ['api', 'POST', 70000], ['www', 'POST', 0], ['nobody-here', 'GET', 0]]) {
+  const r = await request(`http://${label}.${cfg.domain}:${port}/`, { port, method, headers: { 'x-forwarded-for': IP }, body: 'x'.repeat(size) }).catch(() => null), title = r && /<title>(\d{3} [^<]*)<\/title>/.exec(r.text)?.[1];
+  sent++;
+  if (title && /<center>nginx<\/center>/.test(r.text) && title !== `${r.status} ${r.says}`) unlike.add(`"${r.status} ${r.says}" above "${title}"`);
+}
 await app.close();
 
 const most = (map) => [...map].sort((a, b) => b[1].size - a[1].size), share = (n) => `${Math.round((100 * n) / systems.size)}%`;
@@ -114,5 +121,6 @@ report(word && word[1].size > sites.size / 6, 'words that many hosts answer to',
 report(age > 2, 'the newest date', `${age} days old`);
 report(sayings.length, 'the same sentence on many systems', sayings.slice(0, 6).map(([s, on]) => `\n            ${on.size}x ${s}`).join(''));
 report(broken.length, 'broken answers', broken.slice(0, 4).join('; '));
-console.log(`\n${found} of 15 checks found something`);
+report(unlike.size, 'a status line that does not fit its page', [...unlike].join('; '));
+console.log(`\n${found} of 16 checks found something`);
 if (found) process.exitCode = 1;
