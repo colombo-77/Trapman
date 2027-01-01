@@ -39,7 +39,7 @@ export async function startApp(cfg, secret, { persist = true } = {}) {
     // Let requests that are still reading or waiting finish their log line first.
     await trap.drain();
     trap.flush();
-    await telemetry.writing;
+    while (telemetry.writing) await telemetry.writing;
     await capture.writing;
   };
   return { access, telemetry, world, port, dashPort, close, flush: trap.flush };
