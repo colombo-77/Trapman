@@ -7,6 +7,7 @@ import { NET_ROLES, SITES } from './world.js';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { GEAR } from './company.js';
 import { AFFAIRS } from './letters.js';
+import { plain as fold } from './variety.js';
 import { makeMailbag } from './mailbag.js';
 
 const DEVICES = NET_ROLES.length * SITES.length * 168;
@@ -197,13 +198,15 @@ export function makeEstate(world, { json, page, link, list, num, notFound, denie
   }
   // The same for a company of real size, where a message is in both mailboxes.
   const bag = V && makeMailbag(world), about = new Map();
+  // Somebody who is spoken of, and is neither of the two who write.
+  const third = (label, pair, key) => { const two = pair.map((n) => staff(label, n).name); for (let i = 0; ; i++) { const p = person(label, 'cc', ...key, ...(i ? [i] : [])); if (i > 8 || !two.includes(p.name)) return p; } };
   function affairOf(label, t) {
     const key = [label, 'talk', ...t.key], id = key.join(' ');
     let a = about.get(id);
     if (!a) {
       if (about.size >= 10000) about.clear();
-      const topic = pick(TOPICS, ...key);
-      about.set(id, a = { key, topic, affair: pick(AFFAIRS[topic.key], 'affair', ...key), who: person(label, 'cc', ...key), sys: world.system(label, ...key), town: world.city(label, ...key) });
+      const topic = pick(TOPICS, ...key), tongue = V.between(label, t.pair);
+      about.set(id, a = { key, topic, tongue, affair: pick((tongue?.AFFAIRS ?? AFFAIRS)[topic.key], 'affair', ...key), who: third(label, t.pair, key), sys: world.system(label, ...key), town: tongue ? pick(tongue.towns, 'city', label, ...key) : world.city(label, ...key) });
     }
     return a;
   }
@@ -212,11 +215,13 @@ export function makeEstate(world, { json, page, link, list, num, notFound, denie
     const { label } = ctx.host, a = affairOf(label, t), [from, to] = [t.pair[k % 2], t.pair[1 - (k % 2)]].map((n) => staff(label, n));
     const text = a.affair.lines[k];
     const slot = ['mail', ...t.key, k], c = k % 2 === 0 && a.topic.key !== 'ordinary' && chance(0.3, label, 'ml', ...t.key, k) && !plain ? lead(ctx, slot) : {}, before = k > 1 && new Date(t.times[k - 2]);
-    return V.mail(label, [...t.key, k].join('-'), { plain, text, first: to.name.split(' ')[0], from: from.name, team: from.team, home: V.townOf(label, from.login), who: a.who.name, town: a.town, sys: a.sys, ticket: V.ticket(label, t.times[0], ...a.key), back: before ? `${before.getUTCDate()} ${before.toLocaleString('en', { month: 'long', timeZone: 'UTC' })}` : null, ...c });
+    return V.mail(label, [...t.key, k].join('-'), { plain, text, tongue: a.tongue, first: to.name.split(' ')[0], from: from.name, team: from.team, home: V.townOf(label, from.login), who: a.who.name, town: a.town, sys: a.sys, ticket: V.ticket(label, t.times[0], ...a.key), back: before ? `${before.getUTCDate()} ${before.toLocaleString(a.tongue?.locale ?? 'en', { month: 'long', timeZone: 'UTC' })}` : null, ...c });
   }
-  const nowOf = (ctx) => Math.max(ctx.now ?? world.epoch, world.epoch), everybody = (ctx) => heads(ctx.host.label) + V.joined(ctx.host.label, ctx.now), subjectOf = (label, t, k) => `${k ? 'Re: ' : ''}${affairOf(label, t).affair.subject}`;
+  const nowOf = (ctx) => Math.max(ctx.now ?? world.epoch, world.epoch), everybody = (ctx) => heads(ctx.host.label) + V.joined(ctx.host.label, ctx.now), subjectOf = (label, t, k) => { const a = affairOf(label, t); return `${k ? a.tongue?.reply ?? 'Re: ' : ''}${a.affair.subject}`; };
   // Boxes are counted from the oldest message on.
   const headOf = (label, box, n, { at, k, t }) => ({ id: `${box}-${n}`, date: new Date(at).toISOString().replace('.000', ''), from: staff(label, t.pair[k % 2]).email, to: staff(label, t.pair[1 - (k % 2)]).email, subject: subjectOf(label, t, k), href: `/api/messages/${box}-${n}` });
+  // Where letters are in another language, "şifre" is found as "sifre" too, as in a real archive.
+  const local = (label) => V.tongue(label), searched = (label, s) => (local(label) ? fold(s) : s).toLowerCase();
   // The search knows the last months of some of the boxes, and is renewed now and then.
   const found = new Map();
   function index(ctx) {
@@ -226,20 +231,20 @@ export function makeEstate(world, { json, page, link, list, num, notFound, denie
       if (found.size >= 40) found.delete(found.keys().next().value);
       const n = heads(label), had = new Set();
       all = [...new Set(range(0, 7, (x) => 1 + ((x * 37 + int(n, label, 'sb')) % n)))].flatMap((box) => { const l = bag(label, box, now), from = Math.max(0, l.length - 70); return range(from, l.length - from, (i) => ({ box, n: i + 1, m: l.at(i) })); })
-        .filter(({ m }) => { const one = `${m.t.key} ${m.k}`; return !had.has(one) && had.add(one); }).sort((a, b) => b.m.at - a.m.at).map((x) => ({ ...x, text: `${subjectOf(label, x.m.t, x.m.k)}\n${letter(ctx, x.m.t, x.m.k, true)}`.toLowerCase() }));
+        .filter(({ m }) => { const one = `${m.t.key} ${m.k}`; return !had.has(one) && had.add(one); }).sort((a, b) => b.m.at - a.m.at).map((x) => ({ ...x, text: searched(label, `${subjectOf(label, x.m.t, x.m.k)}\n${letter(ctx, x.m.t, x.m.k, true)}`) }));
       found.set(id, all);
     }
     return all;
   }
   function post(ctx) {
     const { path, q, host: { label } } = ctx;
-    if (path === '/') return front('Mail archive', 'Search and read archived mail.', ['/api/mailboxes', '/api/search?q=invoice']);
+    if (path === '/') return front('Mail archive', 'Search and read archived mail.', ['/api/mailboxes', `/api/search?q=${local(label)?.word ?? 'invoice'}`]);
     if (!path.startsWith('/api/')) return null;
     if (!ctx.auth) return denied(ctx, 'Archive token required');
     const box = (n) => bag(label, n, nowOf(ctx));
     if (path === '/api/mailboxes') { const pg = pager(ctx, everybody(ctx), 25, path); return json({ ...pg.head, items: range(pg.from + 1, pg.count, (n) => ({ id: n, owner: staff(label, n).email, team: staff(label, n).team, messages: box(n).length, href: `/api/mailboxes/${n}` })) }); }
     if (path === '/api/search') {
-      const word = (q.get('q') || '').toLowerCase().trim();
+      const word = searched(label, q.get('q') || '').trim();
       if (!/^[a-z0-9.-]{3,40}$/.test(word)) return json({ page: 1, total: 0, next: null, items: [], hint: 'One word, for example invoice, server or contract' });
       const hits = index(ctx).filter((x) => x.text.includes(word)), pg = pager(ctx, hits.length, 20, path, `&q=${word}`);
       return json({ ...pg.head, items: hits.slice(pg.from, pg.from + pg.count).map((x) => headOf(label, x.box, x.n, x.m)) });

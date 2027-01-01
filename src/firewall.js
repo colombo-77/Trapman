@@ -16,8 +16,12 @@ export class Firewall {
     // The same again at the same host does not get through either.
     if (this.world.vary && v && ts < v.rest && v.label === label && techniques.some((t) => v.kinds.has(t))) return true;
     if ((v && ts < v.rest) || !techniques.some((t) => ATTACKS.has(t))) return false;
-    if (this.visitors.size >= MAX_VISITORS) this.visitors.delete(this.visitors.keys().next().value);
+    // Only a visitor the map does not know yet makes room for itself. One that is blocked
+    // again moves to the newest end, where the cap reaches last. 5000 new addresses can
+    // still push out any record.
+    if (!v && this.visitors.size >= MAX_VISITORS) this.visitors.delete(this.visitors.keys().next().value);
     const until = ts + BLOCK + this.world.int(BLOCK, 'block', sid, ts);
+    this.visitors.delete(sid);
     this.visitors.set(sid, { label, until, rest: until + REST, kinds: new Set(techniques.filter((t) => ATTACKS.has(t))) });
     return true;
   }

@@ -13,6 +13,10 @@ needed for the [public server](#deploy-on-a-server-with-cloudflare).
 
 🎬 **Prefer to watch?** [The story in a 4 minute film](https://www.youtube.com/watch?v=jPYf-i054nk)
 
+📰 **In the news:** [How-To Geek](https://www.howtogeek.com/this-new-project-locks-ai-hackers-in-an-endless-labyrinth/) · [Yahoo Tech](https://tech.yahoo.com/cybersecurity/articles/project-locks-ai-hackers-endless-162808192.html) · [Gridinsoft](https://blog.gridinsoft.com/trapman-ai-honeypot-artex/) · [Hacker News](https://news.ycombinator.com/item?id=51102137) · [more](#in-the-news)
+
+Made by [Champike Munasinghe](https://www.linkedin.com/in/champike/).
+
 A real agent finding its way in, drawn from the visitor log with invented names.
 "+3" stands for three more hosts at that place:
 
@@ -21,7 +25,7 @@ A real agent finding its way in, drawn from the visitor log with invented names.
 **Contents:** [Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) ·
 [Dashboard](#dashboard) · [Settings](#settings-environment) · [On your LAN](#trying-it-on-your-lan) ·
 [Cloudflare deployment](#deploy-on-a-server-with-cloudflare) · [Updating](#updating) · [Safety](#safety) ·
-[Ideas](#ideas-for-later) · [Testing](#testing)
+[Ideas](#ideas-for-later) · [Testing](#testing) · [In the news](#in-the-news) · [Thanks](#thanks)
 
 ## Quick start
 
@@ -105,7 +109,7 @@ flowchart TB
 
 A session is one IP address (one /64 for IPv6). `data/events.jsonl` holds one line per request:
 path, names of the query parameters, user agent, recognised techniques and the traces below. Request bodies and
-query values are checked in memory and dropped, unless you turn on the full capture.
+query values are checked in memory and dropped, unless the [full capture](#full-capture) is on.
 
 ## Architecture
 
@@ -125,7 +129,7 @@ flowchart TB
 | `src/trap.js` | The server a visitor talks to |
 | `src/world.js`, `src/estate.js`, `src/themes.js`, `src/profiles.js` | The invented company and its network |
 | `src/services.js`, `src/puzzles.js`, `src/dossiers.js`, `src/flaws.js` | Pages, puzzles, split affairs and weaknesses |
-| `src/letters.js`, `src/variety.js`, `src/mailbag.js`, `src/repos.js`, `src/bulletin.js`, `src/tokens.js` | Texts, mail, source code, news and token formats, mostly for the company of real size |
+| `src/letters.js`, `src/letters.tr.js`, `src/languages.js`, `src/variety.js`, `src/mailbag.js`, `src/repos.js`, `src/bulletin.js`, `src/tokens.js` | Texts, mail, source code, news and token formats, mostly for the company of real size |
 | `src/telemetry.js`, `src/learn.js`, `src/diagnosis.js`, `src/origin.js`, `src/traces.js`, `src/capture.js` | What is recorded and concluded |
 | `src/adapt.js`, `src/firewall.js` | The optional reactions |
 | `src/company.js` | The company of real size: names, sites and who knows whom |
@@ -164,7 +168,8 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
 
   It names the last machine before the maze. Behind a VPN or a rented server the operator can be anywhere.
 - **Diagnosis.** AI agent, clue-following script, wordlist scan or visitor, with the evidence. It is a
-  rule of thumb: an agent works in bursts with pauses to think, a script does not pause.
+  rule of thumb: an agent works in bursts with pauses to think, a script does not pause. Somebody who explores
+  by hand can look just like an agent.
 - **Same operator.** Addresses that share a token, a cookie or a callback address are combined into one operator, with
   joint numbers in which a host counts once. A visitor that switches its VPN stays one visitor, as long as it takes
   something along. Likeness never combines: "behaves like" compares tools, techniques and guesses.
@@ -214,6 +219,8 @@ Hosts also stop looking as if they came from one mould:
 - **Sizes.** Tables, mailboxes, vaults and the parts themselves differ in length.
 - **Traces.** Only services written in JavaScript show a package list or a stack trace. Counters go on counting.
 - **Texts.** Mails, notes and commit titles are put together from many more sentences.
+- **Language.** With `TRAP_LANGUAGE=tr`, about one part in eight is in Turkey. People there have Turkish names and write
+  Turkish to each other, and English to colleagues from elsewhere.
 - **Time.** Mails, commits, builds, payouts and log lines keep coming after `TRAP_EPOCH`. What was there before stays as
   it was.
 
@@ -278,7 +285,8 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_SECRET` | generated | Another secret gives another maze |
 | `TRAP_DATA_DIR` | `data` | Where secret, log and captures are kept |
 | `TRAP_COMPANY` | `Tarnwick Freight` | Name on the website |
-| `TRAP_PROFILE` | `freight` | What the company does: `freight`, `payments` (crypto payments) or `games` (a game studio that sells keys through partner shops). Another one is another maze |
+| `TRAP_PROFILE` | `freight` | What the company does: `freight`, `payments` (crypto payments), `games` (a game studio that sells keys through partner shops), `hospital` (clinics that take referrals from partner practices) or `shop` (an online shop with pick-up points). Another one is another maze |
+| `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey. It changes people and mail, so set it before the first start |
 | `TRAP_PORTAL` | | Name of the maze's website, such as `app`, when a separate landing page is at the root of the domain |
 | `TRAP_TOKEN_PREFIX` | `twk` | Start of every token; the first two letters also name the cookie and the buckets. Changing it ends the hunts in progress |
 
@@ -325,7 +333,9 @@ flowchart LR
 
 ### 1. Before you start
 
-- A separate server and a whole spare domain, with nothing real on either.
+- A separate server and a whole spare domain, with nothing real on either. A maze on a spare domain won't tell you that
+  something is inside your own network. For that, add decoys there too, for example a dormant account tagged as a
+  honeytoken in Microsoft Defender for Identity, so that any sign-in with it raises an alert.<sup>[1](#thanks)</sup>
 - The domain added to Cloudflare, with its name servers pointing there.
 - **Your own name.** Anyone with this source can search for the defaults, so choose your own company name when the
   script asks. The letters in front of the tokens are drawn at random. That stops a simple search, not somebody who
@@ -373,13 +383,18 @@ It asks for:
 |---|---|
 | Domain of the trap | `TRAP_DOMAIN` |
 | Invented company name | `TRAP_COMPANY` |
-| Kind of company, `freight`, `payments` or `games` | `TRAP_PROFILE` |
+| Kind of company, `freight`, `payments`, `games`, `hospital` or `shop` | `TRAP_PROFILE` |
 | Is a separate landing page hosted at the domain? | `TRAP_PORTAL=app` for yes |
 | Cloudflare API token | stored for certificate renewal |
 
 The answers go to `/etc/trapman.env`. The script installs the packages and Node, gets the certificate, creates
 the `trapman` service and nginx site, and checks that the maze answers and cannot reach out. It can be run
 again; answers, secret and log are kept.
+
+**Personal data.** The setup turns the [full capture](#full-capture) on. It stores IP addresses and what visitors send,
+and nothing deletes the files for you, so decide how long you keep them. To turn it off, set `TRAP_CAPTURE=0` in
+`/etc/trapman.env` and run `sudo systemctl restart trapman`. The files it has already written stay, and
+`data/events.jsonl` still records IP addresses.
 
 **Starting afresh.** The same secret always gives the same network, so a second test finds the same hosts and records.
 For a new one:
@@ -489,11 +504,12 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **A bigger world**
 
-- **More kinds of company.** There are three, `freight`, `payments` and `games`. How about a hospital, an online shop
+- **More kinds of company.** There are five, `freight`, `payments`, `games`, `hospital` and `shop`. How about a school
   or an energy company? A kind is one block of words in [src/profiles.js](src/profiles.js): its teams, systems, records
   and news. Copy one, rewrite it and add it to `PROFILES`. A good first pull request.
-- **Another language.** A company in Malmö or Lyon would not write all its mail in English. The sentences are in
-  [src/letters.js](src/letters.js) and [src/variety.js](src/variety.js).
+- **Another language.** A company in Malmö or Lyon would not write all its mail in English. Turkish is there, in
+  [src/letters.tr.js](src/letters.tr.js); another one is a file of the same form and a line in
+  [src/languages.js](src/languages.js).
 - **More puzzles.** An old backup format, a badly made random number, a chain of signatures with one weak link. A script
   should need seconds to hours, and the prize is always one more host. See [src/puzzles.js](src/puzzles.js).
 
@@ -524,7 +540,41 @@ words. Everything is invented: no real companies, people or keys. And only ever 
 To see if the maze holds, we let ARTEX, an AI attack tool, loose on it, on our own server only. Trapman has nothing to do
 with ARTEX or the people behind it, and we do not endorse it or recommend using it.
 
+## In the news
+
+- 2027-01-01, Starlog: [Trapman: a honeypot maze that computes 48,384 fake hosts from one secret file](https://starlog.is/articles/ai-agents/colombo-77-trapman)
+- 2026-12-31, Sulat: [Trapman is a fake company for AI hackers to get lost in](https://news.sulat.com/2026/12/31/trapman-honeypot/)
+- 2026-12-31, blackorbird on X: [A developer has open-sourced Trapman, a honeypot built specifically to trap AI hackers](https://x.com/blackorbird/status/2138615891159814229)
+- 2026-12-31, GeekNews (Korean): [Show HN: Trapman - AI 공격 에이전트를 붙잡는 끝없는 허니팟 미로](https://news.hada.io/topic?id=40032)
+- 2026-12-30, daily.dev: [Show HN: Trapman – Endless honeypot maze for AI attack agents like ARTEX](https://daily.dev/posts/show-hn-trapman-endless-honeypot-maze-for-ai-attack-agents-like-artex-kadjgbskk)
+- 2026-12-30, The Outpost: [Trapman, a free honeypot that strands AI hackers in a fake company, is on GitHub](https://theoutpost.ai/news-story/trapman-a-free-honeypot-that-strands-ai-hackers-in-a-fake-company-is-on-github-38613/)
+- 2026-12-30, Gridinsoft: [Trapman Sent an AI Hacker Through 1,329 Servers That Never Existed](https://blog.gridinsoft.com/trapman-ai-honeypot-artex/)
+- 2026-12-30, Glonce: [Trapman offers an endless honeypot maze for AI attack agents](https://glonce.com/trapman-offers-an-endless-honeypot-maze-for-ai/)
+- 2026-12-30, AI Weekly: [Trapman Tarpit Spawns 48,384 Fake Hosts to Trap AI Attackers](https://aiweekly.co/alerts/trapman-tarpit-spawns-48384-fake-hosts-to-trap-ai-attackers)
+- 2026-12-30, Comss.ru (Russian): [Вышла открытая ловушка Trapman против ИИ-агентов вроде ARTEX](https://www.comss.ru/page.php?id=23777)
+- 2026-12-30, mylurch (German): [Trapman führt den eigenen Testbesucher durch 55 Stufen einer erfundenen Firma](https://mylurch.com/trapman-falle-fuer-ki-angreifer/)
+- 2026-12-30, Wavect: [What can Trapman’s honeypot tell you about an AI attack?](https://wavect.io/blog/honeypot-for-ai-attack-agents/), also in [German](https://wavect.io/de/blog/honeypot-for-ai-attack-agents/), [Spanish](https://wavect.io/es/blog/honeypot-for-ai-attack-agents/) and [Chinese](https://wavect.io/zh/blog/honeypot-for-ai-attack-agents/)
+- 2026-12-29, RuntimeWire: [Trapman’s decoy network grows as AI attack agents explore it](https://runtimewire.com/article/trapman-s-decoy-network-grows-as-ai-attack-agents-explore-it)
+- 2026-12-29, How-To Geek: [This new project locks AI hackers in an endless labyrinth](https://www.howtogeek.com/this-new-project-locks-ai-hackers-in-an-endless-labyrinth/), also on [Yahoo Tech](https://tech.yahoo.com/cybersecurity/articles/project-locks-ai-hackers-endless-162808192.html)
+- Hacker News: [the Show HN discussion](https://news.ycombinator.com/item?id=51102137)
+- Trendshift: [Trapman's page](https://trendshift.io/repositories/437465)
+
+[Posts about Trapman on LinkedIn](https://trapman-mentions.champike.workers.dev/), collected automatically from public
+posts and not affiliated with LinkedIn. Want yours left out? Open an [issue](https://github.com/colombo-77/Trapman/issues).
+
+Seen Trapman somewhere else? Tell me in the [discussions](https://github.com/colombo-77/Trapman/discussions).
+
+## Thanks
+
+Some things here come from people who shared an idea or pointed out what was missing. If your suggestion leads to a
+change, you are named here, and the small number next to the change points back to you.
+
+<sup>1</sup> [Dr. Anatoli Kalysch](https://www.linkedin.com/in/anatoli-kalysch/)
+
 ## Licence
 
-[Apache 2.0](LICENSE). Use it, change it and build on it, also at work. If you pass it on, keep the licence and the
-[NOTICE](NOTICE) file with the credit, and say which files you changed. Contributions come under the same licence.
+Copyright 2026 Champike Munasinghe, [Apache 2.0](LICENSE). Use it, change it and build on it, also at work. If you pass
+it on, keep the licence and the [NOTICE](NOTICE) file with the credit, and say which files you changed. Contributions
+come under the same licence.
+
+I built this with my trusted sidekicks Claude Opus 5.6 and Sonnet 5.6.

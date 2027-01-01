@@ -1,6 +1,7 @@
 // The fictional company: hosts, credentials, people and records.
 import { THEMES as SUBJECTS, THEME_KEYS, ROLE_THEME } from './themes.js';
 import { PROFILES } from './profiles.js';
+import { LANGUAGES } from './languages.js';
 import { makeCompany, FAN } from './company.js';
 import { makeTokens, permutation } from './tokens.js';
 import { makeVariety, TOWNS } from './variety.js';
@@ -35,7 +36,7 @@ export function makeWorld(seed, cfg) {
   const THEMES = Object.fromEntries(Object.entries(SUBJECTS).map(([k, t]) => [k, { ...t, ...profile.themes[k] }]));
   const base = cfg.domain;
   // Off by default, since it gives every host another name: see company.js.
-  const company = cfg.compact ? makeCompany(seed, THEME_KEYS, TOWNS) : null;
+  const company = cfg.compact ? makeCompany(seed, THEME_KEYS, TOWNS, cfg.languages.map((l) => LANGUAGES[l])) : null;
   // The website can live on a name of its own, when another one is at the root.
   const front = cfg.portal ? `${cfg.portal}.${base}` : base;
   const epoch = Date.parse(cfg.epoch);

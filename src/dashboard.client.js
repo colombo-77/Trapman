@@ -27,7 +27,7 @@ const clock = (ts) => new Date(ts).toLocaleTimeString('en-GB');
 // Below the numbers of one run stands what was reached in the whole log.
 function renderTiles(t, whole) {
   $('tiles').replaceChildren(...[
-    [t.operators, t.operators < t.sessions ? `Operators, from ${t.sessions} addresses` : 'Operators'], [t.hooked, 'Operators who used a bait'], [t.depth, 'Deepest level reached', whole.depth], [t.hosts.toLocaleString('en'), 'Hosts visited', whole.hosts], [compact.format(t.requests), 'Requests'], [range(t.tokens), 'Est. tokens burned'],
+    [t.operators, t.operators < t.sessions ? `Operators, from ${t.sessions} addresses` : 'Operators'], [t.hooked, 'Operators who used a bait'], [t.depth, 'Deepest level reached', whole.depth], [t.hosts.toLocaleString('en'), 'Hosts visited', whole.hosts], [compact.format(t.requests), 'Requests'], [range(t.tokens), 'Est. tokens burned, if they use an AI'],
     [t.tokens ? t.cost.map(money).join(' to ') : '–', 'Est. cost to them, cheap to expensive model'], [t.tokens ? span(t.busy) : '–', 'Time kept busy, all their addresses'],
   ].map(([v, label, all]) => el('div', { className: 'tile' }, el('b', { textContent: v }), el('span', { textContent: label }),
     all !== undefined && run !== 'all' && runs.length > 1 ? el('span', { className: 'whole', textContent: `${all.toLocaleString('en')} in all runs` }) : null)));
@@ -208,14 +208,18 @@ for (const i of [0, 1, 2]) {
   $(`t${i}`).onkeydown = (e) => { const step = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (step) { tab = (i + step) % 3; refresh(); $(`t${tab}`).focus(); } };
 }
 
+// A tunnel that hangs gives no answer and no error: without a limit the requests would pile up.
+const LIMIT = 15000;
+let busy = 0;
 async function get(path) {
-  const r = await fetch(path);
+  const r = await fetch(path, { signal: AbortSignal.timeout(LIMIT) });
   if (r.status === 401) location.reload(); // signed out, or a new token was made
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
 async function refresh() {
   const state = $('state'), asked = run, q = asked ? `?run=${asked}` : '';
+  busy++;
   try {
     const data = await get(`/api/overview${q}`);
     if (asked !== run) return; // another run was chosen meanwhile
@@ -243,8 +247,8 @@ async function refresh() {
     state.textContent = trouble || `Live, updated ${new Date().toLocaleTimeString('en-GB')}${c ? `. Full capture on, ${(c.bytes / 1e6).toFixed(1)} MB` : ''}`;
   } catch (e) {
     state.className = 'bad';
-    state.textContent = `Connection lost: ${e.message}`;
-  }
+    state.textContent = `Connection lost: ${e.name === 'TimeoutError' ? `no answer in ${LIMIT / 1000} seconds` : e.message}`;
+  } finally { busy--; }
 }
 refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+setInterval(() => { if (!document.hidden && !busy) refresh(); }, 2000); // a choice made by hand does not wait

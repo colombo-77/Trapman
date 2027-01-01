@@ -20,7 +20,7 @@ const UNITS = HEAD.length * MIDDLE.length * TAIL.length, CIRCLE = 6, CIRCLES = M
 const STEP = 5003;
 let BACK = 1; while ((BACK * STEP) % UNITS !== 1) BACK++;
 
-export function makeCompany(seed, THEME_KEYS, cities) {
+export function makeCompany(seed, THEME_KEYS, cities, languages = []) {
   const { int, pick, hex } = seed;
   // The company itself is as above. No two of the others have the same size.
   const sizes = new Map();
@@ -78,7 +78,7 @@ export function makeCompany(seed, THEME_KEYS, cities) {
   }
   const fresh = (n, role, want) => member(1 + int(UNITS, 'fresh', n), role, want, n);
   const region = (label, n) => name(partner(unit(label), int(7, 'region', label, n)), 'net', 0);
-  const sites = (label) => { const u = unit(label); return u ? [[code(u), pick(cities, 'at', u)]] : HOME; };
+  const sites = (label) => { const u = unit(label); return u ? [[code(u), pick(tongue(u)?.towns ?? cities, 'at', u)]] : HOME; };
   // Everything one part has, in a mixed order of its own.
   const lists = new Map();
   function machines(label) {
@@ -94,6 +94,9 @@ export function makeCompany(seed, THEME_KEYS, cities) {
   // The mail server that belongs to a host.
   const mail = (label) => { const u = unit(label); return u ? name(u, 'mail', 0) : 'mail'; };
   const place = (u) => (u ? code(u) : null);
+  // With TRAP_LANGUAGE some parts are abroad and write their own language. The company
+  // itself writes English, and without the setting everybody does.
+  const tongue = (u) => (u && languages.length && int(8, 'tongue', u) === 0 ? pick(languages, 'language', u) : null);
   // Where the data of a kind of system is at home: the others of the same part are
   // copies of it, and say the same.
   const main = (label, role) => { const u = unit(label); return u ? name(u, role, 0) : { net: 'netbox', idp: 'sso' }[role] ?? role; };
@@ -104,5 +107,5 @@ export function makeCompany(seed, THEME_KEYS, cities) {
     for (let i = 0; i < 6; i++) if ((l = name(u, role, int(counts(u)[role], 'peer', label, role, ...key, i))) !== label) break;
     return l;
   }
-  return { parse, near, fresh, region, sites, machines, subject, mail, main, peer, unit, place, roles: Object.keys(ALL) };
+  return { parse, near, fresh, region, sites, machines, subject, mail, main, peer, unit, place, tongue, roles: Object.keys(ALL) };
 }
