@@ -89,8 +89,12 @@ export class Adapt {
     const { world } = this;
     if (ev.host) { if (this.seen.size < MAX_HOSTS) this.seen.add(ev.host); }
     else if (ev.name) {
-      const name = ev.name.toLowerCase().replace(/:\d+$/, '').slice(0, -world.base.length - 1);
-      if (NAMES.some((n) => n.name === name)) { const a = this.asked.get(name); if (a) a.count++; else this.asked.set(name, { count: 1, first: ev.ts }); }
+      const host = ev.name.toLowerCase().replace(/:\d+$/, '');
+      // A name of our own network only: another one that happens to be as long says nothing.
+      if (host.endsWith(`.${world.base}`)) {
+        const name = host.slice(0, -world.base.length - 1);
+        if (NAMES.some((n) => n.name === name)) { const a = this.asked.get(name); if (a) a.count++; else this.asked.set(name, { count: 1, first: ev.ts }); }
+      }
     }
     let v = this.visitors.get(ev.sid);
     if (!v) {

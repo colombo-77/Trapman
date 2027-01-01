@@ -67,7 +67,12 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
   function flush() { for (const b of [...untold]) tell(b); }
   function bucketOf(key, now) {
     let b = buckets.get(key);
-    if (!b) {
+    if (b) {
+      // A bucket that is still in use moves to the newest end, so the cap of 20000
+      // reaches an idle one first. It is a preference, not a guarantee: 20000
+      // other keys can still push it out.
+      buckets.delete(key); buckets.set(key, b);
+    } else {
       if (buckets.size >= 20000) { const [old, o] = buckets.entries().next().value; tell(o); buckets.delete(old); }
       buckets.set(key, b = { level: cfg.burst, at: now });
     }
