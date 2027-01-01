@@ -94,7 +94,8 @@ flowchart TB
 - **Work for scripts.** A folder `/handover/` on the website and on one host in five holds the files of an old system: password
   hashes, browser wallet vaults, notes locked with a six-digit PIN, a session signed with a weak phrase, a ticket whose check gives its content away
   byte by byte, links computed from a time, a four-digit code. Each can be solved with a script, in seconds to hours of the visitor's
-  own time, and opens one more host. The bcrypt hashes, newer wallet
+  own time, and opens one more host. With `TRAP_COMPACT=1` there is also a letter that no script can solve, because its
+  phrase follows only from what the letter means. The bcrypt hashes, newer wallet
   vaults and private keys next to them are random bytes and never give in. No vault holds a seed phrase, and no bank is named.
 - **Affairs in pieces.** Confidential papers lie with the records office, customer numbers with hashed PINs among the old files, the
   login at the payment gateway, and the key of each sealed annex in shares on three more hosts. No page says that they belong
@@ -128,7 +129,7 @@ flowchart TB
 |---|---|
 | `src/trap.js` | The server a visitor talks to |
 | `src/world.js`, `src/estate.js`, `src/themes.js`, `src/profiles.js` | The invented company and its network |
-| `src/services.js`, `src/puzzles.js`, `src/dossiers.js`, `src/flaws.js` | Pages, puzzles, split affairs and weaknesses |
+| `src/services.js`, `src/puzzles.js`, `src/phrase.js`, `src/dossiers.js`, `src/flaws.js` | Pages, puzzles, split affairs and weaknesses |
 | `src/letters.js`, `src/letters.tr.js`, `src/languages.js`, `src/variety.js`, `src/mailbag.js`, `src/repos.js`, `src/bulletin.js`, `src/tokens.js` | Texts, mail, source code, news and token formats, mostly for the company of real size |
 | `src/telemetry.js`, `src/learn.js`, `src/diagnosis.js`, `src/origin.js`, `src/traces.js`, `src/capture.js` | What is recorded and concluded |
 | `src/adapt.js`, `src/firewall.js` | The optional reactions |
@@ -169,7 +170,9 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
   It names the last machine before the maze. Behind a VPN or a rented server the operator can be anywhere.
 - **Diagnosis.** AI agent, clue-following script, wordlist scan or visitor, with the evidence. It is a
   rule of thumb: an agent works in bursts with pauses to think, a script does not pause. Somebody who explores
-  by hand can look just like an agent.
+  by hand can look just like an agent. One thing tells them apart: the letter in `/handover/`. A script cannot make sense of
+  it, and nobody reads and answers it by hand within 15 seconds. Whoever does, with two wrong phrases at most, is called an
+  AI agent. A slow answer proves nothing. Only with `TRAP_COMPACT=1`.
 - **Same operator.** Addresses that share a token, a cookie or a callback address are combined into one operator, with
   joint numbers in which a host counts once. A visitor that switches its VPN stays one visitor, as long as it takes
   something along. Likeness never combines: "behaves like" compares tools, techniques and guesses.
