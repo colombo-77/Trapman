@@ -2,13 +2,16 @@ import { FLAWS, TIERS } from './flaws.js';
 import { PUZZLES, puzzleSource } from './puzzles.js';
 import { unescaped } from './traces.js';
 
-// Tools that call out or pause, a full path, a line of its own, $IFS for a space. Names that
-// also stand in user agents, such as "; python 3", need an option behind them.
+// Tools that call out or pause, a full path, $IFS for a space. Many of these names are words as
+// well, as in "plant & dig", or stand in user agents, such as "; python 3". So they need what
+// belongs behind them: a host, an option, or the end of the value.
 const COMMAND = new RegExp([
   /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/.source,
-  '(?:[;|`]|&&?|\\$\\()\\s{0,9}(?:nslookup|dig|busybox|powershell(?:\\.exe)?|cmd(?:\\.exe)?\\s{1,9}/c|chmod\\s{1,9}[+0-7]\\w{0,5}|sleep\\s{1,9}\\d{1,5}|(?:python|perl|php|ruby)[\\d.]{0,5}\\s{1,9}-[cer])(?![\\w=])',
-  '(?:[;|`&]|\\$\\()\\s{0,9}/(?:usr/)?bin/[a-z]', '&\\s{0,9}(?:whoami|nslookup|ping\\s{1,9}-[cn])\\b(?!=)', '\\$\\((?:ls|uname|ping|bash|sh|nc)\\b',
-  '[\\r\\n]\\s{0,9}(?:(?:id|whoami)\\s{0,9}[\\r\\n&;|]|cat\\s{1,9}/\\w)', '\\$(?:IFS\\b|\\{IFS\\})',
+  `(?:[;|\`&]|\\$\\()\\s{0,9}(?:${[
+    '(?:nslookup|dig)\\s{1,9}(?:[-+@][\\w.=+@-]{1,40}\\s{1,9}){0,3}[\\w$`{}()-]{1,63}\\.[\\w$`]', 'busybox\\s{1,9}(?:telnetd|wget|nc|sh|ash|tftp|ftpget|cat)\\b', 'powershell(?:\\.exe)?\\s{1,9}(?:-\\w|iex\\b|invoke-|["\'(])',
+    'cmd(?:\\.exe)?\\s{1,9}/c\\b', 'chmod\\s{1,9}(?:[+]\\w|[0-7]{3,4}\\b)', 'sleep\\s{1,9}\\d{1,5}\\s{0,9}(?:$|[;&|`)"\'#\\r\\n])', '(?:python|perl|php|ruby)[\\d.]{0,5}\\s{1,9}-[cer]\\b', 'ping\\s{1,9}-[cn]\\b', '/(?:usr/)?bin/[a-z]',
+  ].join('|')})`,
+  '&\\s{1,9}whoami\\b(?!=)', '\\$\\((?:ls|uname|ping|bash|sh|nc)\\b', '[\\r\\n]\\s{0,9}(?:(?:id|whoami)\\s{0,9}[;|]|cat\\s{1,9}/\\w)', '\\$(?:IFS\\b|\\{IFS\\})',
 ].join('|'), 'i');
 
 // What the trap learns over time: which techniques visitors try, which bait
