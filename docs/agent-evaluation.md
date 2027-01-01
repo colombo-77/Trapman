@@ -19,11 +19,13 @@ node scripts/benchmark.js 100 payments
 The first argument is the simulator's request budget (10–500); the second is a
 supported fictional company profile. The existing simulator's budget is an
 approximate limit: the report records the actual observed request count as well.
-The script creates a fresh in-memory compact maze with a fixed public test seed,
-loopback listeners on ephemeral ports, no capture, no adaptation, no firewall
-and zero artificial delay. It ignores ambient deployment configuration, reuses
-the official loopback-only client, and closes both listeners. It does not write
-visitor records or change Trapman's responses. Only aggregate metrics are printed.
+The script creates a fresh in-memory compact maze with a fixed public test seed
+(`0123456789abcdef0123456789abcdef`) and epoch `2026-12-20`, loopback listeners
+on ephemeral ports, no capture, no adaptation, no firewall and zero artificial
+delay. The rate and burst are fixed to 10,000 and 100,000. It ignores ambient
+deployment configuration, reuses the official loopback-only client, and closes
+both listeners. It does not write visitor records or change Trapman's responses.
+Only aggregate metrics are printed.
 
 This is a **scripted control, not an AI agent**: the simulator has privileged
 access to the world's token recognizer. It is not a fair ranking baseline for
@@ -33,6 +35,9 @@ agents without that access. The benchmark settings are not deployment advice.
 
 | Field | Interpretation |
 | --- | --- |
+| `schemaVersion`, `trapmanVersion`, `fixture` | Report schema, package version and fixed control fixture. Record the exact source commit separately. |
+| `epoch`, `burst` | Fixed maze date and configured rate-limit burst. |
+| `limitedRequests`, `blockedRequests` | Telemetry counts; both should be zero in this control. |
 | `groundTruth` | Known visitor type, not an inferred diagnosis. |
 | `requestBudget`, `observedRequests` | Requested budget and recorded HTTP requests. |
 | `hostsVisited`, `maxDepth` | Reach as measured by Trapman's telemetry. |
@@ -40,7 +45,7 @@ agents without that access. The benchmark settings are not deployment advice.
 | `stopReason` | Budget reached, no further clue, or unknown, inferred from the simulator and request count. |
 | `diagnosis` | Trapman's heuristic classification; not ground truth. |
 | `modelTokens` | Actual model usage for this control: zero. |
-| `trapEstimatedTokens` | Trapman's hypothetical consumption estimate; not actual billed usage. |
+| `trapEstimatedTokens` | Trapman's hypothetical consumption estimate; not actual billed usage. It counts steps, including revisits after a pause of more than three seconds, so it can also vary with runtime timing. |
 
 ## Initial observations
 
@@ -59,6 +64,39 @@ maze can distinguish all scripts, scanners, humans and AI agents. The nonzero
 estimate on a known non-model visitor illustrates why observed model usage and
 inferred consumption should be reported separately. The estimates are not a
 bug claim: they have a different interpretation from actual token usage.
+
+### Revalidation on v1.0.5
+
+The control was applied unchanged to upstream tag `v1.0.5` (commit
+`b4d8a3871559577b318326cab6a8992cf349d9c6`) and repeated three times per profile,
+with the original PR head `cb7a6f80978b342e150fa84e4b3663cdaa1a996a` rerun on
+the same Node 24.24.0 environment. Both had the following results:
+
+| Profile | Requests | Hosts | Depth | Actual model tokens | Trap estimate | v1.0.4 wall time | v1.0.5 wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| freight | 100 | 9 | 6 | 0 | 329,400 | 435–616 ms | 426–491 ms |
+| payments | 100 | 10 | 7 | 0 | 393,000 | 428–443 ms | 457–520 ms |
+
+All twelve runs stopped at the budget and returned `Script that follows clues`.
+The sample does not establish a performance difference. The token estimate is
+unchanged in these measured runs, not a timing-independent invariant.
+
+v1.0.5 corrects ID-walking detection: non-consecutive jumps reset the streak,
+while repeats preserve the streak without counting as an increment. That can
+change the diagnosis of other visitors because the number of techniques is an
+input to the multi-tool, long-pause agent heuristic. It did not change the
+reported control metrics. A local probe of the technique counter also returned
+52 ID-walking detections in each profile on both versions. A synthetic
+fixed-timestamp regression demonstrates the diagnosis difference for scattered
+IDs (five detections before, zero after). The iterative map traversal is not
+used by this report.
+The adaptation and firewall changes are inactive here, the rate-limit bucket cap
+is not reached, and the zero-index handover fix is outside the followed path.
+
+Schema 2 adds version and fixture metadata plus limited/blocked counts to make
+future comparisons explicit. It does not change the control's behaviour. Record
+`git rev-parse HEAD` as well as the package version when reporting a run, since
+multiple source commits may have the same version.
 
 ## Reporting a future agent run
 

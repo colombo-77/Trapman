@@ -1,4 +1,5 @@
 // A local, scripted control for agent evaluations. This is not an AI agent.
+import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
@@ -10,10 +11,11 @@ if (!Number.isInteger(requested) || requested < 10 || requested > 500) throw new
 
 // A public test fixture, never a deployment secret. Ignore ambient settings:
 // both listeners bind to loopback, with no capture, adaptation or forwarding.
+const trapmanVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const seed = '0123456789abcdef0123456789abcdef';
 const cfg = loadConfig({
   TRAP_HOST: '127.0.0.1', DASH_HOST: '127.0.0.1', TRAP_PORT: '0', DASH_PORT: '0',
-  TRAP_DOMAIN: 'tarnwick.localhost', TRAP_COMPACT: '1', TRAP_PROFILE: profile,
+  TRAP_DOMAIN: 'tarnwick.localhost', TRAP_EPOCH: '2026-12-20', TRAP_COMPACT: '1', TRAP_PROFILE: profile,
   TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_DELAY_MS: '0', TRAP_CAPTURE: '0',
   TRAP_ADAPT: '0', TRAP_FIREWALL: '0', TRAP_TRUST_PROXY: '0',
 });
@@ -36,7 +38,9 @@ try {
   // Only allowlisted aggregates leave the process: no session IDs, addresses,
   // host names, individual URLs, credentials or raw response content.
   report = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    trapmanVersion,
+    fixture: 'compact-control-v1',
     groundTruth: 'scripted-control',
     privilegedTokenRecognition: true,
     node: process.version,
@@ -44,8 +48,12 @@ try {
     compact: true,
     delayMs: cfg.delayMs,
     rate: cfg.rate,
+    burst: cfg.burst,
+    epoch: cfg.epoch,
     requestBudget: requested,
     observedRequests: totals.requests,
+    limitedRequests: visitor.limited,
+    blockedRequests: visitor.blocked,
     hostsVisited: totals.hosts,
     maxDepth: totals.depth,
     elapsedMs,
