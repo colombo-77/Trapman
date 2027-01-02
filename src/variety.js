@@ -64,13 +64,13 @@ export function makeVariety(world, tokens, company) {
   // ---- people: number 17 is the same person on every system of one part
   const unitary = (...key) => (1 + int(1e6, ...key)) / 1000002;
   // Teams are of different size. What everybody earns depends on them, too.
-  const LARGE = { Treasury: 5, Settlement: 9, Billing: 9, Platform: 20, Risk: 8, Data: 8, Support: 19, Integrations: 10, Customs: 10, Fleet: 13, Warehouse: 18, Gameplay: 22, Art: 14, QA: 12, Publishing: 7, Nursing: 38, Radiology: 9, Laboratory: 14, Pharmacy: 6, Fulfilment: 26, Buying: 8, Marketing: 7 }, TEAMS = [...world.profile.teams.map((t) => [t, LARGE[t] ?? 9]), ['Finance', 4], ['People', 4], ['Legal', 2], ['Management', 2]], PEOPLE = TEAMS.reduce((a, [, k]) => a + k, 0);
+  const LARGE = { Treasury: 5, Settlement: 9, Billing: 9, Platform: 20, Risk: 8, Data: 8, Support: 19, Integrations: 10, Customs: 10, Fleet: 13, Warehouse: 18, Gameplay: 22, Art: 14, QA: 12, Publishing: 7, Nursing: 38, Radiology: 9, Laboratory: 14, Pharmacy: 6, Fulfilment: 26, Buying: 8, Marketing: 7, Reception: 24, Housekeeping: 30, Kitchen: 12, Maintenance: 8 }, TEAMS = [...world.profile.teams.map((t) => [t, LARGE[t] ?? 9]), ['Finance', 4], ['People', 4], ['Legal', 2], ['Management', 2]], PEOPLE = TEAMS.reduce((a, [, k]) => a + k, 0);
   const teamOf = (x) => { for (const [t, k] of TEAMS) if ((x -= k) < 0) return t; };
   const TECH = ['Platform', 'Data', 'Integrations'], WAGE = { Management: 2.1, Legal: 1.4, Platform: 1.3, Data: 1.25, Treasury: 1.25, Integrations: 1.2, Risk: 1.15, Finance: 1.1, Support: 0.82, Warehouse: 0.8, Gameplay: 1.2, QA: 0.85, Nursing: 0.9, Pharmacy: 1.1, Fulfilment: 0.8 };
   // How likely somebody of a team is in a group.
   const MEMBERS = {
     'domain-admins': { Platform: 0.03 }, 'payments-approvers': { Treasury: 0.25, Finance: 0.2, Settlement: 0.05, Management: 0.25 }, treasury: { Treasury: 0.93, Finance: 0.06, Management: 0.1 }, 'backup-operators': { Platform: 0.07, Data: 0.03 },
-    'vpn-users': { Platform: 0.8, Data: 0.7, Integrations: 0.75, Management: 0.9, Support: 0.12, other: 0.25 }, [world.profile.managers]: { Settlement: 0.2, Customs: 0.2, Warehouse: 0.15, Support: 0.08, Gameplay: 0.08, Art: 0.08, QA: 0.15, Publishing: 0.2, Nursing: 0.08, Radiology: 0.1, Laboratory: 0.08, Fulfilment: 0.15, Buying: 0.1 }, developers: { Platform: 0.94, Data: 0.92, Integrations: 0.94, Gameplay: 0.9 }, hr: { People: 0.95, Management: 0.08 },
+    'vpn-users': { Platform: 0.8, Data: 0.7, Integrations: 0.75, Management: 0.9, Support: 0.12, other: 0.25 }, [world.profile.managers]: { Settlement: 0.2, Customs: 0.2, Warehouse: 0.15, Support: 0.08, Gameplay: 0.08, Art: 0.08, QA: 0.15, Publishing: 0.2, Nursing: 0.08, Radiology: 0.1, Laboratory: 0.08, Fulfilment: 0.15, Buying: 0.1, Reception: 0.2, Housekeeping: 0.15, Kitchen: 0.08, Maintenance: 0.08 }, developers: { Platform: 0.94, Data: 0.92, Integrations: 0.94, Gameplay: 0.9 }, hr: { People: 0.95, Management: 0.08 },
   };
   const belongs = (group, team) => MEMBERS[group][team] ?? MEMBERS[group].other ?? 0;
   const heads = (u) => (u ? 90 + int(560, 'heads', u) : 1400 + int(700, 'heads', 0));
