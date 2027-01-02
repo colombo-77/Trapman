@@ -167,6 +167,13 @@ const dns = {
     const seedObj = ctx.seed || world.seed || cfg.seed || null;
     const bootTag = randomUUID().slice(0, 8); // stats conn keys must not repeat across restarts
 
+    const censorObj = (ctx.censor && typeof ctx.censor === 'object') ? ctx.censor : null;
+    const censorText = (s, max = 512) => {
+      let out = String(s ?? '');
+      try { if (censorObj && typeof censorObj.text === 'function') out = String(censorObj.text(out)); } catch { /* keep */ }
+      return max ? out.slice(0, max) : out;
+    };
+
     // Event sink: ctx.emit (preferred), then events/telemetry shaped shells.
     const emitFn = typeof ctx.emit === 'function' ? (ev) => ctx.emit(ev)
       : typeof ctx.events?.emit === 'function' ? (ev) => ctx.events.emit(ev)
@@ -748,9 +755,9 @@ const dns = {
       const labels = question.labels.map((l) => l.toLowerCase());
       // Re-key question labels/offsets in lower case for suffix compression.
       question.labels = labels;
-      const loggedQname = capText(qname || '.', 255);
+      const loggedQname = censorText(capText(qname || '.', 255), 255);
       baseEvent.host = qname === base ? 'www'
-        : labels.length && /^[a-z0-9_-]+$/.test(labels[0]) ? capText(labels[0], 63) : 'dns';
+        : labels.length && /^[a-z0-9_-]+$/.test(labels[0]) ? censorText(capText(labels[0], 63), 63) : 'dns';
       const questionFields = {
         ...headerFields,
         qname: loggedQname,
