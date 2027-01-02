@@ -52,6 +52,34 @@ test('invalid or protected changes cannot partially update a running instance', 
   }
 });
 
+test('both panels follow the flagged session, and a restart never reissues an alert from the log', async (t) => {
+  const { settings, vars } = fixture(t, { TRAP_WATCH: 'bait' });
+  const sid = 'aabbccdd';
+  let app = await startApp(settings.cfg, vars.TRAP_SECRET, { settings });
+  const cookie = app.access.login(app.access.issue());
+  const get = async (path) => {
+    const r = await request(`http://localhost:${app.dashPort}/api/${path}`, { port: app.dashPort, headers: { cookie } });
+    assert.equal(r.status, 200);
+    return JSON.parse(r.text);
+  };
+  try {
+    // Insert a synthetic event directly, without sending any probe to the maze.
+    app.telemetry.record({ sid, rid: 'fixture', ts: Date.now(), ip: '192.0.2.1', ua: 'test',
+      host: 'git', path: '/', method: 'GET', auth: true, status: 200, bytes: 120 });
+    const { alerts } = await get('notifications');
+    assert.equal(alerts[0].reason, 'Service bait used');
+    assert.equal(alerts[0].sid, sid);
+    assert.deepEqual((await get('overview')).alerts, alerts);
+    assert.equal((await get('sessions/' + sid + '?run=all')).recent[0].host, 'git');
+    assert.ok((await get('map/' + sid + '?run=all')).sids.includes(sid));
+    await app.close();
+    const next = openSettings(vars);
+    app = await startApp(next.cfg, vars.TRAP_SECRET, { settings: next });
+    assert.deepEqual((await get('notifications')).alerts, []);
+    assert.equal((await get('overview')).totals.requests, 1);
+  } finally { await app.close(); }
+});
+
 test('admin requires a valid dashboard session and same-origin JSON, applies changes live and never returns secrets', async (t) => {
   const { settings, vars } = fixture(t, { JIRA_WEBHOOK_TOKEN: 'do-not-display', TRAP_DELAY_MS: '0' });
   const app = await startApp(settings.cfg, vars.TRAP_SECRET, { settings });

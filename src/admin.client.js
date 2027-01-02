@@ -100,7 +100,12 @@ function build() {
       input.disabled = locked;
       input.required = props !== toggle && !props.options && !props.rows;
       input.setAttribute('aria-describedby', hint.id);
-      input.oninvalid = () => show(id);
+      input.oninvalid = () => {
+        if ($('settings').querySelector(':invalid') !== input) return;
+        // Reveal the first invalid field even when the user has switched sections.
+        if (location.hash !== link.hash) history.replaceState(null, '', link.hash);
+        show(id);
+      };
       const badge = locked ? el('span', 'badge lock', 'Environment') : el('span', state.live.includes(key) ? 'badge' : 'badge restart', applies(key));
       copy.append(tag, badge, hint);
       if (locked) copy.append(el('code', 'sub', key));
@@ -150,7 +155,9 @@ function update() {
     }
   }
   const language = $('TRAP_LANGUAGE');
-  language.setCustomValidity(language.value && !$('TRAP_COMPACT').checked ? 'Choose English or enable company group mode.' : '');
+  const group = $('TRAP_COMPACT'), conflict = language.value && !group.checked;
+  language.setCustomValidity(conflict && !language.disabled ? 'Choose English or enable company group mode.' : '');
+  group.setCustomValidity(conflict && language.disabled ? 'The language set by the environment requires company group mode.' : '');
   const n = Object.keys(changes).length;
   $('review').disabled = $('discard').disabled = !n;
   $('message').textContent = n ? `${n} unsaved change${n === 1 ? '' : 's'}` : 'No unsaved changes';
@@ -214,7 +221,13 @@ $('save').onclick = async () => {
   } catch (e) {
     $('error').textContent = e.message;
     const key = e.message.match(/TRAP_[A-Z_]+/)?.[0];
-    if (fields.has(key)) show(fields.get(key).link.hash.slice(1));
+    if (fields.has(key)) {
+      const { link, input } = fields.get(key);
+      history.replaceState(null, '', link.hash);
+      show(link.hash.slice(1));
+      $('confirm').close();
+      input.focus();
+    }
   } finally {
     saving = $('save').disabled = $('cancel').disabled = false;
     $('confirm').close();
