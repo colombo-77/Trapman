@@ -8,6 +8,10 @@ import { LANGUAGES } from './languages.js';
 // Addresses and networks, in any spelling. One that cannot be read is refused: left out
 // silently, your own scanner would count as a visitor.
 function allowed(text) {
+  if (!text.trim()) return { has: () => false };
+  // A runtime without a list of networks in memory (a Worker) refuses the setting
+  // rather than letting your own scanner count as a visitor.
+  if (typeof BlockList !== 'function') throw new Error('TRAP_ALLOW is not supported here');
   const list = new BlockList(), type = (ip) => (isIP(ip) === 6 ? 'ipv6' : 'ipv4');
   for (const entry of text.split(',').map((s) => s.trim()).filter(Boolean)) {
     const m = /^([^/]+)(?:\/(\d{1,3}))?$/.exec(entry), v = m && isIP(m[1]);

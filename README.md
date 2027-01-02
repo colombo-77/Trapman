@@ -513,6 +513,33 @@ cd private && npx wrangler deploy
 
 Visits to the landing page stay at Cloudflare and do not appear on the dashboard.
 
+### Optional: the maze on Cloudflare
+
+A first step, for a trap with no machine of its own: the maze answers from the secret, and writes one line for each
+request to the Worker's log. There are no dependencies, no outgoing connections and no language model, and the same
+secret gives the same maze as on a server. The Node version is unchanged and still the full one.
+
+```bash
+npx wrangler secret put TRAP_SECRET    # the secret of the maze, the same one as on a server
+npx wrangler deploy
+```
+
+`wrangler.toml` names the entry (`worker/index.js`), the settings of the maze in `vars`, and the compatibility flag
+that the platform needs for `node:crypto` and `node:net`. `TRAP_SECRET` is a secret of the Worker, never a `var`: a
+Worker has no disk, so it cannot make or keep one, and one that is not set answers `500`.
+
+Not there yet, in small steps to come:
+
+- **The log** goes to the Worker's own log (Logpush, or `npx wrangler tail`). Keeping it needs D1, R2 or a Durable Object.
+  In `src/worker.js` that is one function: `createWorker(env, { write })` is handed each line.
+- **Memory.** Visitors, tokens and rate limits live in the isolate that answers, and Cloudflare runs many of them. A
+  shared place for them (a Durable Object) is what makes the rate limit a hard one.
+- **The dashboard** is not on a Worker. It needs a login in front before it can be.
+- **Traces.** Behind Cloudflare the headers arrive in another order, so what "behaves like" reads from them is weaker,
+  and the request target is a path: an open proxy probe cannot be told from an ordinary request.
+- **Bodies** are read whole, up to the same 64 kB as on Node, and the full capture (`TRAP_CAPTURE`) is not on a Worker.
+- **`HEAD`** answers without a `Content-Length`, as the platform works out its own length.
+
 ## Safety
 
 - The maze is passive and has no way out. Keep it that way on any server: outgoing traffic blocked.

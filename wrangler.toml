@@ -1,0 +1,26 @@
+# Optional: the maze as a Cloudflare Worker. See "Optional: the maze on Cloudflare"
+# in README.md. The first step only: the maze answers from the secret and writes one
+# line for each request to the Worker's log. There is no dashboard and nothing is kept
+# between isolates.
+#
+#   npx wrangler secret put TRAP_SECRET    # the one secret of the maze, 32+ characters
+#   npx wrangler deploy
+name = "trapman"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+# src/ uses node:crypto, node:net (isIP) and node:fs, the last only in code that a
+# Worker never runs: the compatibility flag of the platform covers the lot.
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[vars]
+TRAP_DOMAIN = "example.com"
+TRAP_COMPACT = "1"
+TRAP_COMPANY = "Your Invented Name"
+TRAP_SCHEME = "https"
+TRAP_PUBLIC_PORT = "443"
+TRAP_DELAY_MS = "0"
+
+# A whole spare domain, and nothing real on it. Keep the secret out of this file.
+# routes = [{ pattern = "*.example.com/*", zone_name = "example.com" }]
