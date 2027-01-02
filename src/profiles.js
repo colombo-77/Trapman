@@ -148,4 +148,43 @@ const SHOP = {
   invoice: (a, b) => `Commission, pick-up points ${a} and ${b}`, register: 'Accounts are made in the app and not on this site.',
 };
 
-export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP };
+// Sells nothing to a real person who comes by: rooms are booked through partner
+// travel desks only. A booking names a property and a room type, never a guest.
+const HOTEL = {
+  headline: 'Hotels for partner travel desks', intro: 'Rooms, group stays and conference rooms in 38 hotels in 14 countries, booked through 260 partner travel desks. Rooms are booked through partner travel desks only: no rooms are sold and no payment is taken on this site.',
+  services: ['Rooms for partner travel desks', 'Group stays', 'Conference rooms', 'Long stays'],
+  teams: ['Reception', 'Housekeeping', 'Billing', 'Platform', 'Kitchen', 'Data', 'Support', 'Integrations', 'Maintenance'],
+  systems: ['billing', 'booking', 'rooms', 'housekeeping', 'checkin', 'invoicing', 'rates', 'ledger', 'keycards', 'partner', 'pricing', 'rostering'],
+  themes: {
+    cards: { tease: ['The card vault for the night audit', 'Stored cards of the travel desk accounts'] },
+    signing: { tease: ['The signing keys for the keycard locks', 'The key store of the door locks'] },
+    customers: { words: ['crm', 'contracts', 'desks', 'leads'], tease: ['The full export of the partner travel desks', 'Contract rates of the ten largest travel desks'], record: (w, l, n) => ({ segment: w.pick(['travel desks', 'tour operators', 'conference organisers', 'group desks'], l, 'seg', n), rows: 40 + w.int(260, l, 'rows', n), columns: ['desk', 'contact', 'phone', 'contract_value', 'discount'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['desk-app', 'booking-sdk', 'lock-fw', 'updater'],
+  lookup: { path: '/bookings', title: 'Booking status', file: 'bookings' }, ref: 'HT', item: 'booking', type: 'Booking', api: 'Send bookings and follow them from your own travel desk system.',
+  // A room type has one nightly rate, so the total is the nights times that rate.
+  record: (w, label, id) => {
+    const room = w.pick(['single', 'double', 'twin', 'family', 'suite'], label, 'rm', id), nights = 1 + w.int(14, label, 'nt', id);
+    const guests = { single: 1, double: 1 + w.int(2, label, 'gu', id), twin: 1 + w.int(2, label, 'gu', id), family: 2 + w.int(3, label, 'gu', id), suite: 1 + w.int(3, label, 'gu', id) }[room];
+    return {
+      status: w.pick(['booked', 'confirmed', 'on_hold', 'checked_out'], label, 'st', id), property: w.city(label, 'pr', id), room, nights, guests,
+      total_eur: nights * { single: 79, double: 119, twin: 109, family: 159, suite: 249 }[room],
+    };
+  },
+  line: (r) => `${r.nights} ${r.nights === 1 ? 'night' : 'nights'} in ${r.property}`, columns: ['property', 'nights'],
+  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  course: { steps: [['booked', 2, 48], ['confirmed', 24, 720]], held: ['on_hold', 6, 120], end: 'checked_out' },
+  news: ['New hotel in', 'Breakfast times change in', 'Pool works in', 'Booking cut-off changes for'], newsEnd: 'Bookings already made are not affected.',
+  // Nobody shall read here that a desk is closed, or that a test is paid for.
+  unsaid: ['Holiday times in', 'Test payments from'],
+  papers: ['Booking confirmation', 'Rate sheet', 'Group booking list', 'Delivery note'], paper: (city, n, ref) => `Belongs to booking ${ref}.`,
+  sites: ['hotel', 'office', 'laundry', 'data centre'], managers: 'hotel-managers',
+  people: 'Contracts of the hotel managers', peopleStory: 'the contracts for the hotel managers are signed.',
+  daily: { words: ['meeting', 'lunch', 'holiday', 'roster'], subject: ['Housekeeping roster next week', 'Lift inspection', 'Breakfast room during the works'] },
+  dailyStory: (town, who, sys) => [`the housekeeping roster for ${town} closes at 16:30 from next week. Wishes that arrive later go into the next one. Please tell reception, last time only half of them knew.`, `the inspection of the lifts is on Tuesday. Two of them in ${town} have no papers. ${who} is looking for them in the archive of ${sys}.`],
+  accounts: ['operations', 'payroll', 'card float', 'treasury'], payees: ['Laundry', 'Catering', 'Cleaning', 'Maintenance'],
+  client: 'travel desk', clients: ['Travel', 'Tours', 'Conferences', 'Events'], buyers: ['Travel', 'Tours', 'Events', 'Hospitality'], billed: ['Travel', 'Tours', 'Events', 'Hospitality'],
+  invoice: (a, b) => `Rooms, hotels in ${a} and ${b}`, register: 'Accounts are for partner travel desks and are opened by your account manager.',
+};
+
+export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP, hotel: HOTEL };
