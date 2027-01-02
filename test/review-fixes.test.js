@@ -9,6 +9,7 @@ import { Adapt } from '../src/adapt.js';
 import { Telemetry } from '../src/telemetry.js';
 import { Origins } from '../src/origin.js';
 import { makeServices } from '../src/services.js';
+import { Access } from '../src/access.js';
 
 const SECRET = 'review-fixes-secret-review-fixes-1';
 const world = () => makeWorld(makeSeed(SECRET), loadConfig({ TRAP_COMPACT: '1', TRAP_PROFILE: 'payments' }));
@@ -91,4 +92,18 @@ test('the public port is left out only when it is the default of the scheme', ()
   assert.ok(!/:\d+$/.test(at('https', '443')), 'https:443 has no port');
   assert.ok(at('https', '80').endsWith(':80'), 'https:80 keeps its port');
   assert.ok(at('http', '443').endsWith(':443'), 'http:443 keeps its port');
+});
+
+test('dashboard cookie check finds a valid cookie among duplicates and whitespace', () => {
+  const access = new Access(null), token = access.issue(), now = 1e12;
+  const pair = access.login(token, now).split(';')[0];
+  const [name] = pair.split('=');
+  const expired = access.login(token, now - 40 * 86400000).split(';')[0];
+  assert.equal(access.allows(`${name}=stale; ${pair}`, now), true);
+  assert.equal(access.allows(`${expired}; ${pair}`, now), true);
+  assert.equal(access.allows(` ${pair}`, now), true);
+  assert.equal(access.allows(`other=1;\t${pair}`, now), true);
+  assert.equal(access.allows(`${expired}; ${name}=bad`, now), false);
+  assert.equal(access.allows(null, now), false);
+  assert.equal(access.allows(123, now), false);
 });
