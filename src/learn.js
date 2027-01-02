@@ -1,6 +1,6 @@
 import { FLAWS, TIERS } from './flaws.js';
 import { PUZZLES, puzzleSource } from './puzzles.js';
-import { unescaped } from './traces.js';
+import { isCallback, unescaped } from './traces.js';
 
 // What the trap learns over time: which techniques visitors try, which bait
 // works, and what they look for that the maze does not have. It is computed
@@ -111,7 +111,7 @@ export function shapeOf(path) {
 }
 
 export class Knowledge {
-  constructor() { this.flaws = new Map(); this.traces = new Map(); this.techniques = new Map(); this.tools = new Map(); this.baits = new Map(); this.wanted = new Map(); this.themes = new Map(); this.puzzles = new Map(); }
+  constructor() { this.flaws = new Map(); this.traces = new Map(); this.techniques = new Map(); this.tools = new Map(); this.baits = new Map(); this.wanted = new Map(); this.themes = new Map(); this.puzzles = new Map(); this.calledBy = new Set(); }
 
   // Counts one sighting and the sessions behind it; seen is the session's own set.
   note(map, key, ts, seen, extra) {
@@ -139,6 +139,9 @@ export class Knowledge {
     if (!b) this.baits.set(source, b = { shown: 0, used: 0, times: [] });
     return b;
   }
+  // The names and addresses by which somebody reached this server. A callback address sent as
+  // the host is no name of ours.
+  called(host) { const h = host.toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$|\.$/g, ''); if (/[.:]/.test(h) && !isCallback(h) && this.calledBy.size < MAX_WANTED) this.calledBy.add(h); }
   report() {
     const rows = (map, n) => [...map].map(([name, e]) => ({ name, ...e })).sort((a, b) => b.sessions - a.sessions || b.count - a.count).slice(0, n);
     return {
@@ -150,6 +153,56 @@ export class Knowledge {
     };
   }
   used(source, wait) { const b = this.leak(source); b.used++; if (b.times.length < MAX_TIMES) b.times.push(wait); }
+}
+
+// Words that say what kind of company or server it is, and not which one.
+const GENERIC = new Set('www app web api dev test staging prod demo example localhost local internal intern cloud host server site online shop store bank pay freight cargo logistics shipping transport trade trading group holding company global international services service solutions systems software digital media energy water health hospital clinic clinics care medical insurance university school city state north south east west port office team the and und der die das von for com net org gov edu gmbh ltd llc inc corp limited'.split(' '));
+const plain = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), LETTER = '[\\p{L}\\p{N}]';
+// Everything that would name the trap: its domain and company, each label and word of them, with
+// any sign in between, and with N for digits, as in the paths. A short one counts only where it
+// stands alone. Words that stand in many names stay, or the table would say little.
+function namesOf(domain, company) {
+  const words = (s) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), labels = domain.split('.').slice(0, -1);
+  const joined = [...[company, ...labels].map(words), ...[company, ...labels].flatMap(words).map((w) => [w])].filter((list) => list.some((w) => !GENERIC.has(w) && /\p{L}/u.test(w)));
+  const found = new Map(joined.map((list) => [list.join(' '), list]));
+  const res = [...found.values()].sort((a, b) => b.join('').length - a.join('').length).map((list) => {
+    const s = list.map((w) => plain(w).replace(/\d+/g, '(?:$&|N)')).join(`[^\\p{L}\\p{N}]{0,3}`);
+    return list.join('').length < 4 ? `(?<!${LETTER})${s}(?!${LETTER})` : s;
+  });
+  if (domain) res.unshift(plain(domain).replace(/\d+/g, '(?:$&|N)'));
+  return res.length ? new RegExp(res.join('|'), 'giu') : null;
+}
+
+// What was learned as a table, one line for each finding. Much of it was sent by visitors,
+// and it is made to be passed on. So what would lead to this trap is taken out: its names, and
+// the addresses and names of its server, as in ec2-203-0-113-77, also from older logs.
+// A spreadsheet would run a cell that begins like a formula: such a text gets an apostrophe,
+// and it loses its semicolons, where some of them begin another cell.
+export function learnedCsv(report, { domain = '', company = '', server = [] } = {}) {
+  const own = namesOf(domain, company), mine = new Set(server.map((s) => s.toLowerCase())), TRAP = 'trap';
+  const hidden = (v) => {
+    let s = String(v ?? '');
+    if (mine.size) {
+      // Four numbers somewhere in a row of them, forwards or backwards.
+      s = s.replace(/\d{1,3}(?:[.-]\d{1,3}){3,}/g, (all) => {
+        const p = all.split(/([.-])/);
+        for (let i = 0; i + 6 < p.length; i += 2) { const ip = [p[i], p[i + 2], p[i + 4], p[i + 6]]; if (mine.has(ip.join('.')) || mine.has(ip.reverse().join('.'))) p.splice(i, 7, TRAP); }
+        return p.join('');
+      });
+      s = s.replace(/[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}/gi, (ip) => (mine.has(ip.toLowerCase()) ? TRAP : ip));
+      s = s.replace(/[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,8}/gi, (h) => (mine.has(h.toLowerCase()) ? TRAP : h));
+    }
+    return own ? s.replace(own, TRAP) : s;
+  };
+  const cell = (v) => { const s = hidden(v).replace(/;/g, ',').replace(/[\t\r\n]+/g, ' ').replace(/^(?=\s*[=+\-@＝＋－＠])/, "'"); return /[",]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+  // Only the day: nobody shall find their own visit in it.
+  const day = (ts) => (ts === undefined ? '' : new Date(ts).toISOString().slice(0, 10));
+  const row = (what) => (x) => [what, x.kind ?? x.tier ?? '', x.name, x.sessions, x.count, day(x.first), day(x.last)];
+  // A name that is no part of the domain, yet brought somebody here, is one of this server. And
+  // a trace that only says where this server is says nothing about a visitor.
+  const guessed = ({ name }) => !name.startsWith('host ') || (!!domain && name.endsWith(`.${domain}`)), told = ({ name }) => hidden(name) === name || !/^[\w*-]*trap[\w.*-]*$/.test(hidden(name));
+  const rows = [...report.techniques.map(row('technique')), ...report.traces.filter(told).map(row('trace')), ...report.wanted.filter(guessed).map(row('looked for')), ...report.tools.map(row('client')), ...report.flaws.filter((f) => f.count).map(row('weakness'))];
+  return [['what', 'kind', 'value', 'sessions', 'times', 'first_seen', 'last_seen'], ...rows].map((r) => `${r.map(cell).join(',')}\r\n`).join('');
 }
 
 // Sessions are compared by what they brought along (tools, techniques, guessed

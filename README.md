@@ -179,6 +179,10 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
   who keeps changing address gets figures that are too low.
 - **Learned over time.** Which hunt keeps visitors busy, techniques tried, which bait gets used and how fast, and what visitors look for
   that the maze lacks. Rebuilt from the log at each start; as JSON on `http://localhost:9091/api/learned`.
+  "Save as CSV" gives techniques, traces and paths as a table for other defenders. It holds the
+  top entries of each list, not everything, and days instead of times. The names of your trap and the
+  addresses of its server are left out, as far as the log and the machine know them. What visitors sent is not, addresses
+  included: read it before you pass it on.
   By default the maze does not change itself: new bait is your decision.
 
 ## Following the visitors
@@ -521,7 +525,7 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Replay a run.** Press play and watch the map grow, then save it as an animated SVG like the one at the top.
 - **Two runs side by side.** Did the last change keep them longer, or did it scare them off?
 - **Many traps, one dashboard.** Read the logs of several servers and spot the same operator at more than one.
-- **Share what you learn.** Export techniques and traces as a file, for example STIX or CSV, for other defenders.
+- **Share what you learn.** Techniques and traces can be saved as CSV. Other defenders may prefer STIX.
 
 **Cat and mouse**
 
