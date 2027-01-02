@@ -96,3 +96,12 @@ test('addresses of people with Turkish names are plain', () => {
   assert.ok(people.every((p) => !TURKISH.last.some((x) => p.name.includes(`${x}-`))));
   assert.ok(people.filter((p) => /[ğışçöüİŞÇÖÜ]/.test(p.name)).length > 20); assert.ok(people.every((p) => /^[a-z0-9._-]+$/.test(p.login) && /^[a-z0-9.@-]+$/.test(p.email)));
 });
+
+test('security.txt on a Turkish part names its own domain and language', () => {
+  const place = box.split('-')[1], host = w.compact.machines(box).filter((d) => !['sw', 'ap', 'prn', 'store'].includes(d.role)).find((d) => String(ask(d.name, '/.well-known/security.txt')).includes('Contact:'));
+  assert.ok(host, 'a host with security.txt');
+  const body = ask(host.name, '/.well-known/security.txt');
+  assert.match(body, new RegExp(`Contact: mailto:security@${place}\\.${w.base.replace('.', '\\.')}`));
+  assert.match(body, /Preferred-Languages: tr, en/);
+  assert.match(body, new RegExp(`Canonical: https?://${host.name}\\.`));
+});
