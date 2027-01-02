@@ -806,12 +806,12 @@ async function start(ctx) {
         const text = rawText.replace(/[ \t]+$/, '');
         const vm = /^([A-Za-z]+)(?:[ \t]+([\s\S]*))?$/.exec(text);
         if (!vm) {
-          await reply('500 5.5.2 Error: bad syntax', 'CMD', 500, { cmd: text.slice(0, 20) });
+          await reply('500 5.5.2 Error: bad syntax', 'CMD', 500, { cmd: censorText(text.slice(0, 20)) });
           continue;
         }
         const verb = vm[1].toUpperCase();
         if (verb.length > 12) {
-          await reply('500 5.5.2 Error: bad syntax', 'CMD', 500, { cmd: verb.slice(0, 20) });
+          await reply('500 5.5.2 Error: bad syntax', 'CMD', 500, { cmd: censorText(verb.slice(0, 20)) });
           continue;
         }
         const rest = (vm[2] || '').trim();
