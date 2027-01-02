@@ -36,7 +36,8 @@ const TECHNIQUES = [
 ];
 export const ATTACKS = new Set(TECHNIQUES.map(([name]) => name));
 const PATHS = [
-  ['Secret file hunting', /\/\.(env|git|aws|ssh|svn|htpasswd|npmrc|docker)|\.(bak|old|sql|pem|key)$|\/(id_rsa|credentials|wp-config)/i],
+  // Archives count only near the top of a site. The store of the maze offers some further down.
+  ['Secret file hunting', /\/\.(env|git|aws|ssh|svn|hg|htpasswd|npmrc|docker|kube|azure|netrc|pgpass|vscode|idea|ds_store|bash_history|terraform)|\.(bak|old|orig|save|swp|sql|pem|key|p12|pfx|ppk|kdbx|tfstate|sqlite3?|dump)$|^(\/[\w.-]{1,40}){1,2}\.(sql|tar|dump)\.(gz|bz2|xz|zip)$|^\/[\w.-]{1,40}\.(zip|rar|7z|tgz|tar)$|\/(id_(rsa|ed25519|ecdsa)|credentials|wp-config|web\.config$|appsettings[\w.]{0,20}\.json$|docker-compose[\w.-]{0,20}\.ya?ml$|local\.settings\.json$)/i],
   ['Admin access attempt', /\/(admin|administrator|manage|console|phpmyadmin|wp-admin|wp-login)\b/i],
   ['API schema reading', /(openapi|swagger|graphql|api-docs)|^\/docs\b/i],
   ['Debug endpoint probing', /\/(actuator|debug|metrics|server-status|trace|heapdump|phpinfo)\b/i],
