@@ -314,7 +314,7 @@ class Session {
   emit(fields) {
     const ev = {
       ts: Date.now(), rid: this.rid, sid: this.sid, ip: this.ipKey,
-      proto: 'ssh', host: 'ssh', ua: cleanText(this.clientVersion, 120),
+      proto: 'ssh', host: 'ssh', ua: censorText(this.L, cleanText(this.clientVersion, 120)),
       ...(this.clientVersion ? { client_version: censorText(this.L, cleanText(this.clientVersion, 120)) } : {}),
       ...fields,
     };
@@ -534,14 +534,15 @@ class Session {
     if (this.closed || this.closing) return;
     let ms = this.authed ? this.L.postAuthIdleMs : this.L.preAuthIdleMs;
     if (!ms || ms <= 0) return;
+    let why = 'disconnect:idle-timeout';
     if (!this.authed && this.L.preAuthMaxMs > 0) {
       // Sliding idle alone lets a 1-byte/s drip hold a pre-auth session
       // forever; cap total pre-auth lifetime absolutely.
       const remaining = this.startedAt + this.L.preAuthMaxMs - Date.now();
       if (remaining <= 0) { this.fail('disconnect:preauth-timeout', 1, '', { silent: true }); return; }
-      ms = Math.min(ms, remaining);
+      if (remaining < ms) { ms = remaining; why = 'disconnect:preauth-timeout'; }
     }
-    this.idleTimer = setTimeout(() => this.fail('disconnect:idle-timeout', 1, '', { silent: true }), ms);
+    this.idleTimer = setTimeout(() => this.fail(why, 1, '', { silent: true }), ms);
     this.idleTimer.unref?.();
   }
   fail(why, reason = 2, desc = '', opts = {}) {
