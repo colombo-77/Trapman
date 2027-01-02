@@ -9,6 +9,8 @@ import { blockPage } from './firewall.js';
 import { makeCookie } from './cookie.js';
 import { anyOrigin } from './flaws.js';
 import { serverPage } from './variety.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { once } from 'node:events';
 
 // Search engines and AI indexes, by the name they give. Fetches that a person asks
 // an assistant for (ChatGPT-User, Claude-User) are not here: that can be a visitor.
@@ -18,6 +20,41 @@ const CRAWLERS = new RegExp([
 ].join('|'), 'i');
 const MAX_BODY = 64 * 1024;
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS']);
+
+const DRIP_MIN_BYTES = 1024;
+
+// Stream a body in a few held chunks so a slow transfer reads as a slow network.
+async function drip(res, req, body, parts, pace, delayMs) {
+  const socket = req.socket;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const cancel = () => controller.abort();
+  res.once('close', cancel);
+  socket.once('close', cancel);
+  try {
+    res.flushHeaders();
+    for (let i = 0; i < parts; i++) {
+      const start = Math.floor(body.length * i / parts);
+      const end = Math.floor(body.length * (i + 1) / parts);
+      const wait = 20 + Math.random() * Math.min(delayMs, 500) * pace;
+      await sleep(wait, undefined, { signal });
+      if (res.destroyed || res.writableEnded || socket.destroyed) return;
+      if (!res.write(body.subarray(start, end))) {
+        // Bound the wait so a client that stops reading cannot hold the slot forever.
+        await Promise.race([
+          once(res, 'drain', { signal }),
+          sleep(5000, undefined, { signal }).then(() => { if (!res.destroyed) res.destroy(); }),
+        ]);
+      }
+    }
+    if (!res.destroyed && !res.writableEnded) res.end();
+  } catch (e) {
+    if (!signal.aborted && !res.destroyed && !socket.destroyed) throw e;
+  } finally {
+    res.off('close', cancel);
+    socket.off('close', cancel);
+  }
+}
 
 // Some proxies name the port as well: 192.0.2.1:4711 or [2001:db8::1]:4711.
 const withoutPort = (ip) => ip.replace(/^\[([0-9a-f:.]+)\](?::\d{1,5})?$/i, '$1').replace(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/, '$1');
@@ -196,6 +233,8 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     const own = v && host && !out.server ? world.tokens : null, html = /^text\/html/.test(out.type);
     const quiet = own && html && own.inPage(host.label) && out.body.includes('<head>');
     const body = Buffer.from(quiet ? out.body.replace('<head>', '<head><meta name="robots" content="noindex,nofollow">') : out.body);
+    const streaming = !!world.compact && cfg.delayMs > 0 && req.httpVersion === '1.1' &&
+      req.method !== 'HEAD' && out.status === 200 && body.length >= DRIP_MIN_BYTES;
     if (!res.destroyed) {
       // Every answer of a host carries the same set of headers, errors included.
       // Only a visitor that already has a session gets no new cookie.
@@ -207,10 +246,15 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
         ...(set ? { 'Set-Cookie': set } : {}), ...cors,
         ...(v ? own?.headers(host.label, requestId) : { 'Cache-Control': 'no-store' }),
         ...(own && html && !quiet ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}), 'Content-Type': out.type,
-        ...(out.status === 204 ? {} : { 'Content-Length': body.length }), ...out.headers,
+        ...(out.status === 204 || streaming ? {} : { 'Content-Length': body.length }), ...out.headers,
         ...(tooBig ? { Connection: 'close' } : {}),
       });
-      res.end(req.method === 'HEAD' || out.status === 204 ? undefined : body);
+      if (streaming) {
+        const parts = 4 + world.int(5, 'drip', label);
+        await drip(res, req, body, parts, pace, cfg.delayMs);
+      } else {
+        res.end(req.method === 'HEAD' || out.status === 204 ? undefined : body);
+      }
       if (tooBig) res.once('finish', () => req.destroy());
     }
     if (out.skip) return;
