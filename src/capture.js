@@ -292,14 +292,15 @@ export function makeCensor(world) {
       return rest.length ? `${scheme} ${own.test(v) ? v : mark(v)}` : mark(value);
     }
     if (name === 'cookie') return value.split(/;\s*/).map((c) => { const i = c.indexOf('='); return i < 0 ? mark(c) : cookie.mine(c) ? c : `${c.slice(0, i)}=${mark(c.slice(i + 1))}`; }).join('; ');
-    if (/token|api-?key|(?:auth|functions)-key|secret|password/.test(name)) return own.test(value) ? value : mark(value);
+    const normalized = name.replaceAll('_', '-');
+    if (/token|(?:api|access|private)-?key|(?:auth|functions)-key|secret|password/.test(normalized)) return own.test(value) ? value : mark(value);
     // Honest crawlers say here whom to write to.
     return text(value, false, name === 'user-agent' || name === 'from');
   };
   return {
     text, header,
     // Input that was no request, yet may have headers in it.
-    raw: (s) => text(String(s).replace(/^([\w-]{1,60})(:[ \t]{0,9})([^\r\n]+)/gm, (_, k, gap, v) => k + gap + header(k.toLowerCase(), v))),
+    raw: (s) => text(String(s).replace(/^[ \t]*([\w-]{1,60})(:[ \t]{0,9})([^\r\n]+)/gm, (_, k, gap, v) => k + gap + header(k.toLowerCase(), v))),
     body(raw, login) {
       // Control characters would take six times their place in the file.
       const clean = text(Buffer.from(raw, 'latin1').toString('utf8'), login).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '?');
