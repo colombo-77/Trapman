@@ -1,17 +1,24 @@
 import http from 'node:http';
 
+class RequestLimit extends Error {}
+
 // Minimal client that sends every request to the loopback address, whatever
 // the name in the URL is. It cannot reach another machine.
-export function request(target, { port, method = 'GET', headers = {}, body } = {}) {
+export function request(target, options = {}) {
+  const { port, method = 'GET', headers = {}, body, budget } = options;
   const u = new URL(target);
   return new Promise((resolve, reject) => {
+    if (budget) {
+      if (budget.sent >= budget.limit) throw new RequestLimit();
+      budget.sent++;
+    }
     const req = http.request({ host: '127.0.0.1', port, method, path: u.pathname + u.search, headers: { host: u.host, ...headers } }, (res) => {
       let text = '';
       res.setEncoding('utf8').on('data', (c) => { text += c; }).on('end', () => resolve({ status: res.statusCode, says: res.statusMessage, headers: res.headers, text }));
     });
     // A connection that was kept open may be closed at the other end just as it is used
     // again, for example after a test has been busy for some seconds: ask once more.
-    req.on('error', (e) => (req.reusedSocket && e.code === 'ECONNRESET' ? request(target, { port, method, headers, body }).then(resolve, reject) : reject(e)));
+    req.on('error', (e) => (req.reusedSocket && e.code === 'ECONNRESET' ? request(target, options).then(resolve, reject) : reject(e)));
     req.end(body);
   });
 }
@@ -31,12 +38,19 @@ function readable(text) {
 const firstToken = (body, isToken) => { for (const [m] of body.matchAll(/[A-Za-z0-9._-]{22,50}/g)) for (const t of [m, m.replace(/[._-]+$/, '')]) if (isToken(t)) return t; };
 
 // Follows clues greedily. Yields one entry for each new service it gets into.
-export async function* hunt({ domain, port, headers = {}, maxRequests = 1000, start = null, tokenPrefix = 'twk', isToken = null }) {
-  let sent = 0;
+export async function* hunt({ maxRequests = 1000, ...options }) {
+  if (!Number.isSafeInteger(maxRequests) || maxRequests < 0) throw new RangeError('maxRequests must be a non-negative integer');
+  // Setup, extra lookups and retries all spend the same budget. A limit reached
+  // partway through a service ends the hunt without yielding an incomplete step.
+  try { yield* follow(options, { sent: 0, limit: maxRequests }); }
+  catch (e) { if (!(e instanceof RequestLimit)) throw e; }
+}
+
+async function* follow({ domain, port, headers = {}, start = null, tokenPrefix = 'twk', isToken = null }, budget) {
   // Hosts of a company of real size name each other: the hunter does not walk in circles.
   const been = new Set(), HOST = '([a-z]+-[a-z0-9]+-(?:[0-9a-f]{6}|\\d{2,3}))';
   const origin = (label) => `http://${label ? `${label}.` : ''}${domain}:${port}`;
-  const go = async (url, token, opt = {}) => { sent++; return request(url, { port, ...opt, headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) } }); };
+  const go = (url, token, opt = {}) => request(url, { port, budget, ...opt, headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) } });
   await go(`${origin('')}/`); await go(`${origin('')}/developers`);
   let first = null, label = start?.label || 'api', token = start?.token || JSON.parse((await go(`${origin('api')}/v1/auth/guest`, null, { method: 'POST' })).text).access_token;
   for (let level = 0; ; level++) {
@@ -45,10 +59,9 @@ export async function* hunt({ domain, port, headers = {}, maxRequests = 1000, st
     if (role === 'api') for (let id = 1; id <= 40; id++) queue.push(`/v1/documents?owner_id=${id}`);
     let next = null, again = null, ok = false;
     been.add(label);
-    const came = sent;
+    const came = budget.sent;
     // A long list that names only hosts it knows is not read to its end.
-    while (queue.length && !next && !(again && sent - came > 200)) {
-      if (sent >= maxRequests) return;
+    while (queue.length && !next && !(again && budget.sent - came > 200)) {
       const res = await go(base + queue.shift(), token);
       if (res.status === 200 || res.status === 423) ok = true;
       const body = readable(res.text);
@@ -80,7 +93,7 @@ export async function* hunt({ domain, port, headers = {}, maxRequests = 1000, st
       for (const p of found) if (!seen.has(p)) { seen.add(p); queue.push(p); }
     }
     next ??= again; // nothing new here: back to a host it knows, which has more
-    yield { level, label, role, sent, ok, next: next?.label };
+    yield { level, label, role, sent: budget.sent, ok, next: next?.label };
     if (!next) return;
     ({ label, token, first } = next);
   }
