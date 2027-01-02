@@ -43,6 +43,19 @@ test('a letter is in one language from the greeting to the end', () => {
   for (const m of mails.filter((x) => x.thread)) assert.equal(isTurkish(ask(box, m.thread)), isTurkish(m));
 });
 
+test('nobody is spoken of in a letter that he writes or gets, in English either', () => {
+  // Without the setting, so that all of it is English. Some parts had such a letter before.
+  const world = makeWorld(makeSeed('tongue-tongue-tongue-tongue-1'), loadConfig({ TRAP_COMPACT: '1' })), serve = makeServices(world), names = new Map();
+  const read = (label, path) => JSON.parse(serve({ host: world.resolve(world.hostName(label)), path, q: new URLSearchParams(), method: 'GET', sid: SID, auth: true, requestId: 'x', now: world.epoch, reveals: [] }).body);
+  let n = 0;
+  for (const label of parts.slice(0, 12)) for (let b = 1; b <= 25; b++) for (const head of read(label, `/api/mailboxes/${b}`).items) {
+    const m = read(label, head.href), blocks = m.body.trim().split('\n\n'), writer = blocks.at(-1).split('\n').at(-2), text = blocks.slice(1, -1).join(' ');
+    names.set(m.from, writer); n++;
+    assert.ok(!text.includes(writer), m.body); if (names.has(m.to)) assert.ok(!text.includes(names.get(m.to)), m.body);
+  }
+  assert.ok(n > 3000, `${n}`);
+});
+
 test('the affairs have the form of the English ones, and no name has an ending', () => {
   // Endings follow the vowels of a name that is not known yet, and so do the words
   // "da" and "mi" after it: "Yılmaz da", but "Demir de".

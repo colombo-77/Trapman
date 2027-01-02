@@ -209,7 +209,7 @@ export function makeEstate(world, { json, page, link, list, num, notFound, denie
       const affair = !tongue && P.correspondence && topic.key === 'ordinary' && chance(0.5, 'record', ...key)
         ? P.correspondence(recordForMail(label, t))
         : pick((tongue?.AFFAIRS ?? AFFAIRS)[topic.key], 'affair', ...key);
-      about.set(id, a = { key, topic, tongue, affair, who: tongue ? third(label, t.pair, key) : person(label, 'cc', ...key), sys: world.system(label, ...key), town: tongue ? pick(tongue.towns, 'city', label, ...key) : world.city(label, ...key) });
+      about.set(id, a = { key, topic, tongue, affair, who: third(label, t.pair, key), sys: world.system(label, ...key), town: tongue ? pick(tongue.towns, 'city', label, ...key) : world.city(label, ...key) });
     }
     return a;
   }

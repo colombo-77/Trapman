@@ -482,6 +482,26 @@ test('it learns techniques, bait and wanted paths without keeping payloads', asy
   await again.close();
 });
 
+test('ID walking counts only a consecutive run of record numbers', () => {
+  const cases = [
+    [[1, 2, 3, 4, 5, 6], 2],
+    [[6, 5, 4, 3, 2, 1], 2],
+    [[1, 2, 200, 201, 400, 401, 600, 601], 0],
+    [[1, 2, 3, 4, 5, 500, 700, 700, 900], 1],
+    [[1, 2, 3, 4, 5, 5, 6, 7, 8, 9], 5],
+    [[1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6], 2],
+  ];
+  for (const [ids, expected] of cases) for (const query of [false, true]) {
+    const telemetry = new Telemetry({ dir: null, maxLogBytes: 0, origins: new Origins() });
+    ids.forEach((id, i) => telemetry.record({
+      ts: 1000 + i, sid: '0a0b0c0d', ip: '192.0.2.1', ua: 'curl/8', method: 'GET', host: 'www',
+      path: query ? '/records' : `/records/${id}`, ...(query ? { id } : {}), status: 404, bytes: 1,
+    }));
+    const walking = telemetry.knowledge.report().techniques.find((row) => row.name === 'ID walking');
+    assert.equal(walking?.count ?? 0, expected, `${query ? 'query' : 'path'} IDs: ${ids.join(', ')}`);
+  }
+});
+
 test('ordinary browsing is not taken for an attack', async () => {
   const ip = '10.0.6.1';
   for (const x of ['/', '/services', '/news?page=2', '/news/3', '/tracking?ref=TW184220', '/developers', '/assets/app.js']) await get('', x, from(ip));

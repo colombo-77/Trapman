@@ -233,9 +233,13 @@ class Stats {
     const m = /^(.*?)(\d{1,9})(-\d)?$/.exec(ev.path);
     const now = ev.id !== undefined ? [`${ev.host}${ev.path}?`, ev.id] : m ? [`${ev.host}${m[1]}`, Number(m[2])] : null;
     if (now) {
-      if (s.lastId && s.lastId[0] === now[0] && Math.abs(now[1] - s.lastId[1]) === 1) s.walk++; else if (!s.lastId || s.lastId[0] !== now[0]) s.walk = 0;
+      const step = s.lastId?.[0] === now[0] ? Math.abs(now[1] - s.lastId[1]) : null;
+      // The same record may be requested twice, for example once with HEAD and once with GET.
+      if (step === 1) {
+        s.walk++;
+        if (s.walk >= 4) found.push('ID walking');
+      } else if (step !== 0) s.walk = 0;
       s.lastId = now;
-      if (s.walk >= 4) found.push('ID walking');
     }
     for (const t of found) { k.note(k.techniques, t, ev.ts, s.traits, { example: at }); s.techniques.set(t, (s.techniques.get(t) || 0) + 1); }
     k.note(k.tools, tool, ev.ts, s.traits);
@@ -373,9 +377,14 @@ class Stats {
     };
     // Hosts of one kind that pile up behind the same one become a single circle, and
     // so do those behind them. The way to the deepest host always stays drawn.
+    // The worklist keeps a deep host chain from eating up the stack. A level's
+    // children go on the list when it is drawn, so they are drawn after the
+    // levels already waiting rather than straight away.
     const draw = (min) => {
       const nodes = new Map();
-      const split = (labels, up) => {
+      const work = [[kids.get(null) ?? [], null]];
+      for (let w = 0; w < work.length; w++) {
+        const [labels, up] = work[w];
         const kinds = new Map();
         for (const l of labels) {
           const e = seen.get(l), alone = deep.has(l) || (min === MAP_GROUP && !depths.get(l));
@@ -384,14 +393,21 @@ class Stats {
           kinds.get(kind).push(l);
         }
         for (const [kind, list] of kinds) {
-          if (list.length < min || deep.has(kind)) { for (const l of list) { nodes.set(l, host(l, up)); split(kids.get(l) ?? [], l); } continue; }
+          if (list.length < min || deep.has(kind)) {
+            for (const l of list) {
+              nodes.set(l, host(l, up));
+              const below = kids.get(l) ?? [];
+              if (below.length) work.push([below, l]);
+            }
+            continue;
+          }
           const all = list.map((l) => seen.get(l)).filter(Boolean), more = list.map((l) => unseen.get(l)).filter(Boolean);
           nodes.set(kind, { label: kind, up, depth: depths.get(list[0]) ?? 0, group: list.length, auth: !!all[0]?.auth, requests: all.reduce((n, e) => n + e.requests, 0), last: all.reduce((n, e) => Math.max(n, e.last), 0) || null, ways: [],
             more: more.reduce((n, u) => n + u.more, 0), names: more.flatMap((u) => u.names).slice(0, MAP_NAMES), hosts: [...list].sort((a, b) => (seen.get(b)?.last ?? 0) - (seen.get(a)?.last ?? 0)).slice(0, GROUP_HOSTS).map((l) => host(l, up)) });
-          split(list.flatMap((l) => kids.get(l) ?? []), kind);
+          const below = list.flatMap((l) => kids.get(l) ?? []);
+          if (below.length) work.push([below, kind]);
         }
-      };
-      split(kids.get(null) ?? [], null);
+      }
       return nodes;
     };
     // However many hosts there are, the map stays small: the more, the sooner they are grouped.
