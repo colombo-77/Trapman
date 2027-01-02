@@ -390,7 +390,7 @@ export function makeServices(world, adapt = null) {
     const [, job, nr, view] = m, last = lastBuild(label, job, ctx), first = firstBuild(label, job);
     const ok = (n) => !chance(0.2, label, job, 'ok', n);
     if (!nr) {
-      const recent = Array.from({ length: 15 }, (_, i) => last - i);
+      const recent = Array.from({ length: Math.min(15, last) }, (_, i) => last - i);
       return view ? json({ name: job, builds: recent.map((n) => ({ number: n, result: ok(n) ? 'SUCCESS' : 'FAILURE' })), firstBuild: 1 })
         : page(job, `<h1>${esc(job)}</h1><p>Builds 1 to ${last}.</p>${list(recent.map((n) => `${link(`/job/${job}/${n}/consoleText`, `#${n}`)} ${ok(n) ? 'success' : 'failed'}`))}`);
     }
