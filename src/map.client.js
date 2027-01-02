@@ -236,22 +236,24 @@ const networkMap = (() => {
 
   // Operators and addresses to choose from. Without a choice the deepest is shown.
   function choices(o) {
-    const tied = new Set(o.operators.flatMap((x) => x.sids));
-    const list = [...o.operators.map((x) => ({ sids: x.sids, depth: x.depth, requests: x.requests, name: `One operator, ${x.sids.length} addresses` })),
-      ...o.sessions.filter((s) => !tied.has(s.sid) && s.visited).map((s) => ({ sids: [s.sid], depth: s.depth, requests: s.requests, name: address(s.ip) }))]
-      .sort((a, b) => b.depth - a.depth || b.requests - a.requests).slice(0, 50);
-    const now = list.find((x) => x.sids.includes(who)), box = $('mapwho');
+    const box = $('mapwho');
     if (document.activeElement !== box) {
-      box.replaceChildren(el('option', { value: '', textContent: 'Deepest visitor' }), ...list.map((x) => el('option', { value: x === now ? who : x.sids[0], textContent: `${x.name}, level ${x.depth}` })));
-      box.value = now ? who : '';
+      const options = o.mapVisitors.map(({ sids, ip, depth }) => {
+        const name = sids.length > 1 ? `One operator, ${sids.length} addresses` : address(ip);
+        return el('option', { value: sids.includes(who) ? who : sids[0], textContent: `${name}, level ${depth}` });
+      });
+      // Keep an explicit choice even when it drops out of the ranked list.
+      if (who && !options.some((x) => x.value === who)) options.push(el('option', { value: who, textContent: `Session ${who}` }));
+      box.replaceChildren(el('option', { value: '', textContent: 'Deepest visitor' }), ...options);
+      box.value = who;
     }
-    return (now ?? list[0])?.sids;
+    return who || o.mapVisitors[0]?.sids[0];
   }
   async function update(o, run, get, current) {
     if (!ready) setup();
-    const sids = choices(o);
-    if (!sids) { clear('Nobody has reached a host yet.'); return; }
-    const got = await get(`/api/map/${sids[0]}${run ? `?run=${run}` : ''}`).catch((e) => { if (e.message !== 'HTTP 404') throw e; return null; });
+    const sid = choices(o);
+    if (!sid) { clear('Nobody has reached a host yet.'); return; }
+    const got = await get(`/api/map/${sid}${run ? `?run=${run}` : ''}`).catch((e) => { if (e.message !== 'HTTP 404') throw e; return null; });
     if (!current()) return;
     if (!got) { clear('This visitor has not been seen in this run.'); return; }
     // The same operator with one address more keeps its map.
@@ -260,5 +262,5 @@ const networkMap = (() => {
     data = got;
     apply(!same);
   }
-  return { update };
+  return { update, follow(sid) { who = sid; } };
 })();

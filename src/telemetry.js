@@ -138,7 +138,13 @@ class Stats {
   page(h, ev) {
     if (ev.status === 404 || ev.status === 429) return;
     const path = ev.path.slice(0, 100), p = h.paths?.get(path);
-    if (p) { p.count++; p.status = ev.status; } else if (this.paths < MAX_PATHS && !(h.paths?.size >= HOST_PATHS)) { (h.paths ??= new Map()).set(path, { count: 1, status: ev.status }); this.paths++; }
+    if (p) {
+      p.count++;
+      if (ev.ts >= p.ts) { p.ts = ev.ts; p.status = ev.status; }
+    } else if (this.paths < MAX_PATHS && !(h.paths?.size >= HOST_PATHS)) {
+      (h.paths ??= new Map()).set(path, { count: 1, status: ev.status, ts: ev.ts });
+      this.paths++;
+    }
   }
   link(s, sid) {
     if (s.links.size < MAX_LINKS) s.links.add(sid);
@@ -332,10 +338,14 @@ class Stats {
   overview() {
     const operators = this.operators().filter((o) => o.sids.length > 1), tied = new Set(operators.flatMap((o) => o.sids)), levels = this.levels(), hooked = this.hooked(), themes = this.byTheme(hooked), learned = this.knowledge.report();
     const sessions = [...this.sessions.values()].reverse().map((s) => ({ ...this.summary(s), depth: levels.get(s.sid), tokens: Stats.tokens(s, hooked.has(s.sid)) }));
+    // Rank the whole run before limiting the table to the most recent addresses.
+    const mapVisitors = [...operators, ...sessions.filter((s) => !tied.has(s.sid) && s.visited)]
+      .sort((a, b) => b.depth - a.depth || b.requests - a.requests).slice(0, 50)
+      .map((v) => ({ sids: v.sids ?? [v.sid], ip: v.ip, depth: v.depth }));
     const sum = (k) => sessions.reduce((a, s) => a + s[k], 0);
     return {
       totals: { sessions: sessions.length, operators: sessions.length - operators.reduce((n, o) => n + o.sids.length - 1, 0), hooked: sessions.filter((s) => s.taken && !tied.has(s.sid)).length + operators.filter((o) => o.taken).length, requests: sum('requests'), tokens: sum('tokens'), cost: Stats.cost(sum('tokens')), busy: sessions.reduce((n, s) => n + (hooked.has(s.sid) ? s.busy : 0), 0), blocked: sum('blocked'), ...this.reach(levels) },
-      operators,
+      operators, mapVisitors,
       networks: this.networks(hooked), learned: { ...learned, themes: learned.themes.map((t) => ({ ...t, tokens: Math.round(themes.get(t.name) ?? 0) })) },
       sessions: sessions.slice(0, 200),
     };
@@ -352,7 +362,14 @@ class Stats {
       let e = seen.get(label);
       if (!e) seen.set(label, e = { requests: 0, auth: false, last: 0, paths: new Map() });
       e.requests += h.requests; e.auth ||= h.auth; e.last = Math.max(e.last, h.last);
-      for (const [path, p] of h.paths ?? []) { const q = e.paths.get(path); e.paths.set(path, { count: p.count + (q?.count ?? 0), status: p.status }); }
+      // An unrelated visit can reorder the sessions. Use the page's own time,
+      // breaking ties by session ID so that the displayed status stays stable.
+      for (const [path, p] of h.paths ?? []) {
+        const q = e.paths.get(path);
+        if (!q || p.ts > q.ts || (p.ts === q.ts && s.sid > q.sid)) {
+          e.paths.set(path, { ...p, sid: s.sid, count: p.count + (q?.count ?? 0) });
+        } else q.count += p.count;
+      }
     }
     const from = (label) => (first.has(first.get(label)?.from) ? first.get(label).from : null);
     const deepest = [...seen.keys()].reduce((a, l) => (a === null || depths.get(l) > depths.get(a) ? l : a), null);
@@ -373,7 +390,7 @@ class Stats {
     }
     const host = (label, up) => {
       const e = seen.get(label), u = unseen.get(label);
-      return { label, up, depth: depths.get(label) ?? 0, from: from(label), ways: [], requests: e?.requests ?? 0, auth: !!e?.auth, last: e?.last ?? null, paths: [...e?.paths ?? []].slice(0, HOST_PATHS).map(([path, p]) => ({ path, ...p })), more: u?.more ?? 0, names: u?.names ?? [] };
+      return { label, up, depth: depths.get(label) ?? 0, from: from(label), ways: [], requests: e?.requests ?? 0, auth: !!e?.auth, last: e?.last ?? null, paths: [...e?.paths ?? []].slice(0, HOST_PATHS).map(([path, { count, status }]) => ({ path, count, status })), more: u?.more ?? 0, names: u?.names ?? [] };
     };
     // Hosts of one kind that pile up behind the same one become a single circle, and
     // so do those behind them. The way to the deepest host always stays drawn.
@@ -421,11 +438,13 @@ class Stats {
   detail(sid) {
     const s = this.sessions.get(sid);
     if (!s) return null;
-    const { group, known } = this.groups().find((g) => g.group.includes(s)), { first, depths } = known.length > 1 ? Stats.ways(known) : { first: s.hosts, depths: null };
-    const hosts = [...s.hosts].filter(([, h]) => h.requests).map(([label, { paths, ways, ...h }]) => ({ label, ...h, depth: depths?.get(label) ?? h.depth, from: first.get(label).from })).sort((a, b) => a.depth - b.depth).slice(-200);
+    const { group, known } = this.groups().find((g) => g.group.includes(s)), { first, depths } = known.length > 1 ? Stats.ways(known) : { first: known[0].hosts, depths: null };
+    // Earlier runs can supply parents, but never requests for the selected run.
+    const parent = (label) => (first.get(label) ?? s.hosts.get(label))?.from;
+    const hosts = [...s.hosts].filter(([, h]) => h.requests).map(([label, { paths, ways, ...h }]) => ({ label, ...h, depth: depths?.get(label) ?? h.depth, from: parent(label) })).sort((a, b) => a.depth - b.depth).slice(-200);
     // The way to the deepest one, also over hosts that only another address went to.
     const way = [], by = new Map(hosts.map((h) => [h.label, h]));
-    for (let at = hosts.at(-1)?.label; at && !way.some((h) => h.label === at); at = first.get(at)?.from) way.unshift(by.get(at) ?? { label: at, requests: s.hosts.get(at)?.requests ?? 0 });
+    for (let at = hosts.at(-1)?.label; at && !way.some((h) => h.label === at); at = parent(at)) way.unshift(by.get(at) ?? { label: at, requests: s.hosts.get(at)?.requests ?? 0 });
     const linked = [...s.links].map((id) => this.sessions.get(id)).filter(Boolean).map((o) => ({ sid: o.sid, ip: o.ip, origin: o.origin }));
     return { ...this.summary(s), tokens: Stats.tokens(s, group.some((o) => o.taken)), depth: hosts.at(-1)?.depth ?? 0, way, ...diagnose(s), linked, traces: [...s.traces.values()].sort((a, b) => b.count - a.count), prints: [...s.prints].sort((a, b) => b[1] - a[1]), hours: s.hours, techniques: [...s.techniques].sort((a, b) => b[1] - a[1]), similar: similar(s, this.sessions.values()), tools: [...s.tools].sort((a, b) => b[1] - a[1]), hosts, recent: [...s.recent].reverse() };
   }
@@ -467,8 +486,11 @@ export class Telemetry {
     if (!existsSync(this.file)) return;
     // It holds addresses of visitors: a log from an older version becomes private too.
     await chmod(this.file, 0o600).catch(() => {});
-    await endLine(this.file).catch((e) => { this.logError = e.code || String(e); this.torn = true; });
     this.logBytes = (await stat(this.file)).size;
+    if (this.logBytes + 1 <= this.maxLogBytes) {
+      try { this.logBytes += await endLine(this.file); }
+      catch (e) { this.logError = e.code || String(e); this.torn = true; this.logBytes = (await stat(this.file)).size; }
+    } else this.torn = true; // Recheck the last byte before appending if the limit increases.
     if (this.logBytes >= this.maxLogBytes) this.logFull = true;
     await this.replay(this.logBytes, this.restore);
   }
@@ -496,7 +518,9 @@ export class Telemetry {
   record(of) {
     // Read back from the line: a piece of a request would keep all of it in memory.
     const line = `${JSON.stringify(of)}\n`, ev = JSON.parse(line);
+    const previous = this.sessions.get(ev.sid)?.last;
     this.apply(ev);
+    this.onVisit?.(ev, this.sessions.get(ev.sid), previous);
     this.missed?.push(ev);
     if (!this.append(line)) this.gaps = true;
   }

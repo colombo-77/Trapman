@@ -35,12 +35,21 @@ button.row{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;t
 .tag{fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:.35em;stroke-linejoin:round;pointer-events:none}.tag.quiet,.tag.level{fill:var(--muted)}
 .key{display:flex;gap:4px 16px;flex-wrap:wrap}.key i{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--seen);margin-right:6px;vertical-align:-1px}.key .g{width:auto;height:auto;border-radius:9px;padding:0 5px;background:var(--bar);color:var(--surface);font:700 11px/16px system-ui;vertical-align:0}.key .a{background:var(--bar)}.key .b{background:none;border:2px solid var(--seen)}.key .f{background:none;border:1px dashed var(--seen)}.key .d{width:18px;height:3px;border-radius:0;background:var(--deep);vertical-align:3px}.key .w{width:18px;height:0;border-radius:0;background:none;border-top:2px dashed var(--seen);vertical-align:3px}
 :root{--seen:#858b94;--edge:#b9bdc4;--deep:#c2571a}@media (prefers-color-scheme:dark){:root{--seen:#8b919a;--edge:#4c5056;--deep:#ef8b4c}}@media (prefers-reduced-motion:reduce){.node.new circle{animation:none}}
+.admin{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:600}.admin:hover{background:var(--sel)}
+#alerts{margin-top:16px;border-left:4px solid var(--deep)}#alerts[hidden]{display:none}#alerts a{color:inherit}
+#alerts .runs{justify-content:space-between;padding:5px 0}#alerts h2{margin:0}#alerts .btn{cursor:pointer;text-decoration:none}
 </style></head>
 <body><main>
-<header><h1>Trapman <span id="box"></span></h1><div class="runs"><label for="run" class="muted">Show</label><select id="run"></select><button class="btn" id="new" type="button">New run</button><button class="btn" id="out" type="button">Sign out</button></div><div id="state" role="status">Loading</div></header>
+<header><h1>Trapman <span id="box"></span></h1><div class="runs"><label for="run" class="muted">Show</label><select id="run"></select><button class="btn" id="new" type="button">New run</button>
+<a class="btn admin" href="/admin"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="2"><path d="M2 6h4m6 0h10M2 18h10m6 0h4"/><circle cx="9" cy="6" r="3"/><circle cx="15" cy="18" r="3"/></svg>Admin</a>
+<button class="btn" id="out" type="button">Sign out</button></div><div id="state" role="status">Loading</div></header>
 <dialog id="dialog" aria-labelledby="dt"><h2 id="dt">Start a new run</h2><p class="muted" style="margin:0">Counting starts at zero. Earlier runs stay under "Show", and nothing is removed from the log.</p>
 <label for="from">Start</label><select id="from"></select><label for="name">Name, optional</label><input id="name" maxlength="60" autocomplete="off"><p id="problem" role="alert"></p>
 <div class="runs"><button class="btn" id="cancel" type="button">Cancel</button><button class="btn main" id="start" type="button">Start run</button></div></dialog>
+<section class="panel" id="alerts" aria-label="Live alerts" hidden>
+<div class="runs"><h2 id="alertCount" aria-live="polite"></h2><a href="/admin#notifications">Notifications</a></div>
+<div id="watch"></div><p class="muted">Up to five sessions from the last 3 minutes across all runs. See Notifications for all alerts. Client signatures and behavior can be misleading.</p>
+</section>
 <section class="tiles" id="tiles" aria-label="Totals"></section>
 <div class="grid">
 <section class="panel tall"><h2>Sessions</h2><div class="scroll" tabindex="0"><table><thead><tr><th>Client</th><th>Looks like</th><th>Hunting</th><th>Depth</th><th class="n">Baits used</th><th class="n">Requests</th><th class="n">Est. tokens</th><th class="n">Last seen</th></tr></thead><tbody id="sessions"></tbody></table></div><p class="muted" id="empty" hidden>No visitors yet. Point a client at the maze to see it here.</p><p class="muted">Addresses that share a token, a cookie or a callback address are combined. Hosts and baits count once.</p></section>

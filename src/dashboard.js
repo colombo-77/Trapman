@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import { SettingsError } from './settings.js';
 
 const icon = readFileSync(new URL('./favicon.svg', import.meta.url));
 const html = readFileSync(new URL('./dashboard.html', import.meta.url));
@@ -7,8 +8,10 @@ const js = readFileSync(new URL('./dashboard.client.js', import.meta.url));
 const loginHtml = readFileSync(new URL('./login.html', import.meta.url));
 const loginJs = readFileSync(new URL('./login.client.js', import.meta.url));
 const mapJs = readFileSync(new URL('./map.client.js', import.meta.url));
+const adminHtml = readFileSync(new URL('./admin.html', import.meta.url));
+const adminJs = readFileSync(new URL('./admin.client.js', import.meta.url));
 
-export function createDashboard({ access, telemetry, capture, adapt, firewall, domain = '', company = '' }) {
+export function createDashboard({ access, telemetry, capture, adapt, firewall, domain = '', company = '', admin, watchdog }) {
   const answer = (req, res) => {
     const send = (status, type, body, more = {}) => res.writeHead(status, {
       ...more,
@@ -21,12 +24,16 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     try { url = new URL(req.url, 'http://x'); } catch { return send(400, 'text/plain', 'Bad request\n'); }
     const path = url.pathname, run = url.searchParams.get('run') ?? ''; // '' is the newest run
     const json = (body) => (body ? send(200, 'application/json', JSON.stringify(body)) : send(404, 'text/plain', 'Not found\n'));
-    const known = access.allows(req.headers.cookie), post = req.method === 'POST' && ['/login', '/logout', '/api/runs'].includes(path);
+    const known = access.allows(req.headers.cookie), post = req.method === 'POST' && ['/login', '/logout', '/api/runs', '/api/settings'].includes(path);
     // Only from this page itself: another site cannot send this pair unasked.
     if (post && (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json')) return send(403, 'text/plain', 'Use the dashboard\n');
-    const body = (done) => {
+    const body = (done, limit = 2000) => {
       let text = '';
-      req.setEncoding('utf8').on('data', (c) => { text += c; if (text.length > 2000) req.destroy(); }).on('end', async () => { try { await done(text); } catch (e) { failed(res, e); } });
+      req.setEncoding('utf8').on('data', (c) => {
+        if (res.writableEnded) return;
+        if (text.length + c.length > limit) send(413, 'text/plain', 'Request too large.');
+        else text += c;
+      }).on('end', async () => { try { if (!res.writableEnded) await done(text); } catch (e) { failed(res, e); } });
     };
     if (post && path === '/login') {
       body((text) => {
@@ -39,11 +46,24 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     }
     if (req.method === 'GET' && path === '/favicon.svg') return send(200, 'image/svg+xml', icon);
     if (!known) {
-      if (req.method === 'GET' && path === '/') return send(200, 'text/html; charset=utf-8', loginHtml);
+      if (req.method === 'GET' && (path === '/' || (admin && path === '/admin'))) return send(200, 'text/html; charset=utf-8', loginHtml);
       if (req.method === 'GET' && path === '/login.js') return send(200, 'text/javascript; charset=utf-8', loginJs);
       return send(401, 'text/plain', 'Sign in first\n');
     }
     if (post && path === '/logout') return send(204, 'text/plain', undefined, { 'Set-Cookie': access.logout() });
+    if (post && path === '/api/settings') {
+      if (!admin) return send(404, 'text/plain', 'Settings unavailable.');
+      body((text) => {
+        if (!access.allows(req.headers.cookie)) return send(401, 'text/plain', 'Sign in first.');
+        let input;
+        try { input = JSON.parse(text); } catch { return send(400, 'text/plain', 'Invalid JSON.'); }
+        try { return json(admin.save(input)); } catch (e) {
+          if (e instanceof SettingsError) return send(e.status, 'text/plain', e.message);
+          throw e;
+        }
+      }, 16384);
+      return undefined;
+    }
     if (post) {
       body(async (text) => {
         try { send(200, 'application/json', JSON.stringify(await telemetry.startRun(JSON.parse(text)))); } catch (e) { send(409, 'text/plain', e.message); }
@@ -52,9 +72,16 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     }
     if (req.method !== 'GET') return send(405, 'text/plain', 'Not allowed\n');
     if (path === '/') return send(200, 'text/html; charset=utf-8', html);
+    if (admin && path === '/admin') return send(200, 'text/html; charset=utf-8', adminHtml);
+    if (admin && path === '/admin.js') return send(200, 'text/javascript; charset=utf-8', adminJs);
+    if (admin && path === '/api/settings') return json(admin.snapshot());
+    if (admin && path === '/api/notifications') return json({ ...watchdog.status(), alerts: watchdog.alerts() });
     if (path === '/client.js') return send(200, 'text/javascript; charset=utf-8', js);
     if (path === '/map.js') return send(200, 'text/javascript; charset=utf-8', mapJs);
-    if (path === '/api/overview') { const o = telemetry.overview(run); return json(o && { ...o, company, domain, capture: capture?.state() ?? null, adapt: { ...adapt?.state(), firewall } }); }
+    if (path === '/api/overview') {
+      const o = telemetry.overview(run);
+      return json(o && { ...o, company, domain, alerts: watchdog.alerts(), capture: capture?.state() ?? null, adapt: { ...adapt?.state(), firewall: firewall.on } });
+    }
     if (path === '/api/learned') return json(telemetry.view(run || 'all')?.knowledge.report());
     const net = /^\/api\/map\/([0-9a-f]{8})$/.exec(path);
     if (net) { const map = telemetry.map(net[1], run); return json(map && { domain, ...map }); }

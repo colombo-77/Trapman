@@ -21,7 +21,21 @@ const country = (o) => (o.country ? countries.of(o.country) : '-');
 const KIND = { loopback: 'This machine', lan: 'Local network', internet: 'Internet, network unknown', unknown: 'Unknown' };
 const network = (o) => (o.network ? `${o.network} (AS${o.asn})` : KIND[o.kind]);
 const address = (ip) => (ip.includes(':') ? `${ip}::/64` : ip);
-let selected = null, run = '', tab = 0, runs = [], pauses = [];
+const watch = /^\?watch=([0-9a-f]{8})$/.exec(location.search)?.[1];
+let selected = watch || null, run = watch ? 'all' : '', tab = watch ? 2 : 0, runs = [], pauses = [];
+if (watch) networkMap.follow(watch);
+function renderAlerts(alerts = []) {
+  $('alerts').hidden = !alerts.length;
+  const count = `${alerts.length} active session${alerts.length === 1 ? '' : 's'} flagged`;
+  if ($('alertCount').textContent !== count) $('alertCount').textContent = count;
+  const box = $('watch');
+  if (!alerts.length) { box.replaceChildren(); return; }
+  if (box.contains(document.activeElement)) return;
+  box.replaceChildren(...alerts.slice(0, 5).map((a) => el('div', { className: 'runs' },
+    el('strong', { textContent: a.reason }),
+    el('span', { className: 'muted', textContent: `${a.sid} · ${a.requests} requests · depth ${a.depth} · ${clock(a.last)}` }),
+    el('a', { className: 'btn', href: '/?watch=' + a.sid, textContent: 'Watch live' }))));
+}
 const clock = (ts) => new Date(ts).toLocaleTimeString('en-GB');
 
 // Below the numbers of one run stands what was reached in the whole log.
@@ -216,6 +230,7 @@ async function refresh() {
     // Several of these may be open side by side, one for each box.
     $('box').textContent = `${data.company}, ${data.domain}`; document.title = `${data.company} - Trapman`;
     renderRuns(data);
+    renderAlerts(data.alerts);
     renderTiles(data.totals, data.whole);
     renderSessions(data);
     renderNetworks(data);

@@ -1,11 +1,13 @@
-import { loadConfig, loadSecret } from './config.js';
+import { loadSecret } from './config.js';
+import { openSettings } from './settings.js';
 import { startApp } from './app.js';
 
 try {
-  const cfg = loadConfig();
-  const app = await startApp(cfg, loadSecret(cfg));
+  const settings = openSettings(), { cfg } = settings;
+  const app = await startApp(cfg, loadSecret(cfg), { settings });
   console.log(`maze       ${app.world.url('www')}  (listening on ${cfg.host}:${app.port})`);
   console.log(`dashboard  http://localhost:${app.dashPort}`);
+  console.log(`admin      http://localhost:${app.dashPort}/admin`);
   // A token file that cannot be read costs the dashboard, and not the maze.
   let known = true;
   try { known = !!app.access.hash; } catch (e) { console.error('dashboard failed:', e.message); }

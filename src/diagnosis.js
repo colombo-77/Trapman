@@ -13,6 +13,9 @@ export const toolOf = (ua) => (ua ? TOOLS.find(([, re]) => re.test(ua))?.[0] || 
 
 export const THINK_MIN = 2000, THINK_MAX = 180000;
 
+export const resemblesAgent = (s, followed = s.taken) => (followed >= 3 && s.thinks >= 5)
+  || (s.thinks >= 10 && s.tools.size >= 2 && s.techniques.size >= 3);
+
 export function diagnose(s) {
   const evidence = [], tools = [...s.tools.keys()];
   // The guest token of the public API is no bait: anybody may ask for it.
@@ -34,7 +37,7 @@ export function diagnose(s) {
   if (s.techniques.size) evidence.push(`Tried ${s.techniques.size} kinds of attack`);
   // An agent also runs wordlists, so many misses do not speak against one when
   // it pauses to think, changes tools and varies its attacks.
-  const agent = (followed.length >= 3 && s.thinks >= 5) || (s.thinks >= 10 && tools.length >= 2 && s.techniques.size >= 3);
+  const agent = resemblesAgent(s, followed.length);
   if (artex) verdict = 'Probably Artex';
   else if (agent) verdict = 'AI agent, or somebody by hand';
   else if (followed.length >= 3) verdict = 'Script that follows clues';

@@ -8,8 +8,9 @@ it wastes a visitor's time and tokens by always giving it more to do. It plays t
 network of an invented freight company. Every service leaks a little: an address, a low-privilege
 token, a handover note. Each leak works and opens one more service, without end.
 
-No dependencies, no outgoing connections, and nothing but Node 20 or newer to run it. Cloudflare is only
-needed for the [public server](#deploy-on-a-server-with-cloudflare).
+The maze and dashboard use only Node 20 or newer and make no outgoing connections.
+This fork adds an [admin panel](#admin-panel) and a [live watchdog](#live-watchdog).
+External notifications use a separate, optional process.
 
 🎬 **Prefer to watch?** [The story in a 4 minute film](https://www.youtube.com/watch?v=jPYf-i054nk)
 
@@ -30,23 +31,28 @@ A real agent finding its way in, drawn from the visitor log with invented names.
 ## Quick start
 
 ```bash
-git clone https://github.com/colombo-77/trapman.git && cd trapman
+git clone https://github.com/dboudreau00/trapman.git && cd trapman
 ```
 
 ```bash
 npm start
 ```
 
-The maze is on `http://tarnwick.localhost:8088`, the dashboard on `http://localhost:9091`. It asks for the token that
-the first start shows. In a second
-terminal, send a scripted visitor that follows the clues:
+Open [Admin](http://localhost:9091/admin) and paste the dashboard token printed on first start.
+If you missed it, run `npm run token` in a second terminal. Anyone with dashboard access can change settings.
+Keep the dashboard on loopback. The maze runs at `http://tarnwick.localhost:8088`.
+
+To explore the maze, run a scripted visitor from a second terminal.
 
 ```bash
 npm run sim
 TRAP_COMPACT=1 npm run suspect   # a crawl of a copy in memory, for what gives the maze away
 ```
 
-Run the tests with `npm test`, or run the whole thing in a container:<sup>[3](#thanks)</sup>
+Run `npm run test:admin` for the panel and notifier checks. The full `npm test` suite sends simulated
+attack traffic on loopback, which endpoint protection can flag or block.
+
+To run the maze and dashboard in a container:<sup>[3](#thanks)</sup>
 
 ```bash
 docker compose up --build
@@ -120,7 +126,10 @@ flowchart TB
   T --> E[("data/events.jsonl")]
   T -. "TRAP_CAPTURE=1" .-> P[("data/capture/")]
   E --> L["telemetry.js<br>runs, operators, learning"]
-  L --> D["Dashboard on :9091<br>read only, local names only"]
+  L --> D["Dashboard + Admin on :9091<br>local names and dashboard token"]
+  D --> S["Validated settings in data/settings.json"]
+  L --> W["Live watchdog"]
+  W -. "opt-in summaries" .-> N["Separate notifier"]
   L -. "TRAP_ADAPT=1" .-> M
 ```
 
@@ -135,6 +144,8 @@ flowchart TB
 | `src/company.js` | The company of real size: names, sites and who knows whom |
 | `src/main.js`, `src/app.js`, `src/config.js`, `src/seed.js` | Start, settings, and the secret that everything is computed from |
 | `src/dashboard*`, `src/map.client.js` | The dashboard and the network map |
+| `src/admin*`, `src/settings.js` | Admin panel, validation and saved settings |
+| `src/watchdog.js`, `scripts/notif*` | Local alerts and the optional external notifier |
 | `src/access.js`, `src/token.js`, `src/login*` | The token for the dashboard, and the command that makes one |
 | `deploy/setup.sh` | Server setup |
 | `deploy/reset.sh` | A new secret and network on that server |
@@ -244,6 +255,43 @@ docker compose exec trapman node src/token.js              # in the container
 A new token works at once, without a restart, and signs everybody out. Only a hash of it is stored, in
 `data/dashboard-token`, so a lost token cannot be read back.
 
+### Admin panel
+
+Choose **Admin** on the dashboard. Edit as many sections as you need, then choose **Review changes**
+to compare old and new values. **Restore defaults** affects only the current section. **Discard**
+undoes all unsaved edits.
+
+- **Live** changes take effect when saved. These include traffic limits, excluded addresses, the
+  simulated firewall, adaptive clues, storage limits and notification preferences.
+- **Restart** changes are saved for the next start. These include company identity, public links
+  and full capture. The panel shows the running values until then. Locally, stop with Ctrl+C and
+  run `npm start` again. For Compose use `docker compose restart trapman`. For the server installation
+  use `sudo systemctl restart trapman`. Full capture can retain personal data even with redaction.
+- **Environment** values take priority, including those set by the server installer. Remove a variable
+  and restart to manage that field here. Listener addresses, proxy trust, paths, credentials and the
+  maze secret stay outside the editor.
+
+The panel saves overrides in `settings.json` in the data directory. If a hand edit prevents
+startup, stop the service and move that file aside to restore environment settings and defaults.
+The simulator reads the saved settings too, so restart the maze before simulating a changed identity.
+Changing the company group setting changes the whole network. Use a new secret and an empty event log
+as described [above](#a-company-of-real-size). Saving settings never resets the maze.
+
+### Live watchdog
+
+Open **Admin → Notifications**. The default watches for ARTEX-like client signatures and the same
+behavior patterns used in session diagnosis. A client can fake its name, and a human can look like an
+agent. An alert indicates activity in the honeypot. It does not establish that a breach occurred.
+
+Choose broader coverage to include use of a service token or recognized attack patterns.
+The dashboard shows up to five flagged sessions. Notifications shows up to 100. **Watch live**
+opens the session's requests and network map across all runs. Alerts expire after three minutes
+without activity. Replaying the event log on startup does not trigger notifications.
+
+External delivery is off by default. Use the [generic HTTPS webhook](docs/notifications.md#generic-webhook)
+to send JSON batches to a SIEM or trigger a workflow. The separate notifier also supports
+Amazon SES, Microsoft Teams Workflows and Jira Automation. Leave it stopped for local alerts only.
+
 ### Network map
 
 The dashboard draws the network as one visitor, or one operator with all its addresses, has uncovered it, and adds hosts
@@ -276,6 +324,8 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_ADAPT` | | `1` lets the maze follow its visitors |
 | `TRAP_COMPACT` | | `1` makes the company the size of a real one, see [above](#a-company-of-real-size) |
 | `TRAP_FIREWALL` | | `1` blocks an obvious attack now and then |
+| `TRAP_WATCH` | `agents` | `off`, `agents`, `bait` (includes agents), or `attacks` (includes both) |
+| `TRAP_NOTIFY_WEBHOOK`, `TRAP_NOTIFY_SES`, `TRAP_NOTIFY_TEAMS`, `TRAP_NOTIFY_JIRA` | `0` | Set a channel to `1` to share active alert summaries with the optional notifier |
 | `TRAP_MAX_CAPTURE_MB` | `2000` | At this size the full capture stops; the dashboard says so |
 | `TRAP_TRUST_PROXY` | | `1` takes the client from the last `X-Forwarded-For` entry. Only behind your own proxy |
 | `TRAP_EPOCH` | `2026-12-20` | Newest date in the maze, a real day written like this one. Move it now and then so that it does not look abandoned |
@@ -400,7 +450,7 @@ On the server, get the code and start the script:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-sudo git clone https://github.com/colombo-77/trapman.git /opt/trapman
+sudo git clone https://github.com/dboudreau00/trapman.git /opt/trapman
 sudo bash /opt/trapman/deploy/setup.sh
 ```
 
