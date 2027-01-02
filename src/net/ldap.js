@@ -685,13 +685,13 @@ const ldap = {
       const anonymous = authMethod === 'simple' && !dn && !password;
       const fields = {
         method: 'BIND', path: '/ldap/bind', status: authOk ? 200 : 401,
-        version, dn, user: dn, bindDn: dn, authMethod,
+        version, dn: censorText(dn, 500), user: censorText(dn, 500), bindDn: censorText(dn, 500), authMethod,
         ...(mechanism ? { mechanism } : {}),
         anonymous, authOk, result: authOk ? 'success' : 'fail', resultCode,
         ...(mark ? { passMark: mark, credMark: mark } : {}),
       };
       emit(s, fields);
-      capture(s, { method: 'BIND', dn, authMethod, anonymous, authOk, resultCode, ...(mark ? { passMark: mark } : {}) });
+      capture(s, { method: 'BIND', dn: censorText(dn, 500), authMethod, anonymous, authOk, resultCode, ...(mark ? { passMark: mark } : {}) });
       await delayFor(s, 'bind', 120); // uniform: same for anonymous/named/SASL/bad password
       if (s.closed || s.closing) return;
       s.boundDn = dn; s.authed = authOk;
@@ -728,14 +728,14 @@ const ldap = {
       const fields = {
         method: 'SEARCH', path: '/ldap/search',
         status: resultCode === 0 ? 200 : resultCode === 32 ? 404 : 500,
-        baseObject, base: baseObject, scope, sizeLimit, typesOnly,
-        filter: renderFilter(filter), filterType: filter.type,
+        baseObject: censorText(baseObject, 500), base: censorText(baseObject, 500), scope, sizeLimit, typesOnly,
+        filter: censorText(renderFilter(filter), 500), filterType: filter.type,
         attrs: requested, attributes: requested,
         entriesReturned: returned.length, result: resultCode === 0 ? 'success' : 'fail', resultCode,
         ...(s.boundDn ? { bindDn: s.boundDn } : {}),
       };
       emit(s, fields);
-      capture(s, { method: 'SEARCH', base: baseObject, scope, filter: fields.filter, attrs: requested, entriesReturned: returned.length, resultCode });
+      capture(s, { method: 'SEARCH', base: censorText(baseObject, 500), scope, filter: fields.filter, attrs: requested, entriesReturned: returned.length, resultCode });
       await delayFor(s, 'search', 80);
       if (s.closed || s.closing) return;
       for (const e of returned) {
