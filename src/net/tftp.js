@@ -197,6 +197,13 @@ const tftp = {
     const seedObj = ctx.seed || world.seed || cfg.seed || null;
     const bootTag = randomUUID().slice(0, 8); // stats conn keys must not repeat across restarts
 
+    const censorObj = (ctx.censor && typeof ctx.censor === 'object') ? ctx.censor : null;
+    const censorText = (s, max = 512) => {
+      let out = String(s ?? '');
+      try { if (censorObj && typeof censorObj.text === 'function') out = String(censorObj.text(out)); } catch { /* keep */ }
+      return max ? out.slice(0, max) : out;
+    };
+
     const emitFn = typeof ctx.emit === 'function' ? (ev) => ctx.emit(ev)
       : Array.isArray(ctx.events) ? (ev) => ctx.events.push(ev)
         : typeof ctx.events?.emit === 'function' ? (ev) => ctx.events.emit(ev)
@@ -654,7 +661,7 @@ const tftp = {
         conn: meta.conn,
         startedAt: Date.now(),
         filenameRaw: parsed.filename,
-        filenameEvent: capText(String(parsed.filename).trim(), MAX_FILENAME_CHARS),
+        filenameEvent: censorText(capText(String(parsed.filename).trim(), MAX_FILENAME_CHARS), MAX_FILENAME_CHARS),
         mode: capText(String(parsed.mode).trim().toLowerCase(), 32),
         blksize: candidateBlksize(parsed.options),
         timeoutSec: null,
