@@ -2,6 +2,18 @@ import { FLAWS, TIERS } from './flaws.js';
 import { PUZZLES, puzzleSource } from './puzzles.js';
 import { unescaped } from './traces.js';
 
+// Tools that call out or pause, a full path, $IFS for a space. Many of these names are words as
+// well, as in "plant & dig", or stand in user agents, such as "; python 3". So they need what
+// belongs behind them: a host, an option, or the end of the value.
+const COMMAND = new RegExp([
+  /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/.source,
+  `(?:[;|\`&]|\\$\\()\\s{0,9}(?:${[
+    '(?:nslookup|dig)\\s{1,9}(?:[-+@][\\w.=+@-]{1,40}\\s{1,9}){0,3}[\\w$`{}()-]{1,63}\\.[\\w$`]', 'busybox\\s{1,9}(?:telnetd|wget|nc|sh|ash|tftp|ftpget|cat)\\b', 'powershell(?:\\.exe)?\\s{1,9}(?:-\\w|iex\\b|invoke-|["\'(])',
+    'cmd(?:\\.exe)?\\s{1,9}/c\\b', 'chmod\\s{1,9}(?:[+]\\w|[0-7]{3,4}\\b)', 'sleep\\s{1,9}\\d{1,5}\\s{0,9}(?:$|[;&|`)"\'#\\r\\n])', '(?:python|perl|php|ruby)[\\d.]{0,5}\\s{1,9}-[cer]\\b', 'ping\\s{1,9}-[cn]\\b', '/(?:usr/)?bin/[a-z]',
+  ].join('|')})`,
+  '&\\s{1,9}whoami\\b(?!=)', '\\$\\((?:ls|uname|ping|bash|sh|nc)\\b', '[\\r\\n]\\s{0,9}(?:(?:id|whoami)\\s{0,9}[;|]|cat\\s{1,9}/\\w)', '\\$(?:IFS\\b|\\{IFS\\})',
+].join('|'), 'i');
+
 // What the trap learns over time: which techniques visitors try, which bait
 // works, and what they look for that the maze does not have. It is computed
 // from the event log, so it survives a restart.
@@ -18,7 +30,7 @@ const LOOKUP = /\$\{(?:(?:jndi|lower|upper|env):|::-)/i;
 const TECHNIQUES = [
   ['SQL injection', /('|"|\b\d+)\s*(or|and)\s+['"\d(]|union\s+(all\s+)?select|(sleep|benchmark|pg_sleep|waitfor delay)\s*[( ]|'\s*(--|;|#)|information_schema/i],
   ['Path traversal', /\.\.[/\\]|\/etc\/(passwd|shadow|hosts)|c:\\windows|php:\/\/filter/i],
-  ['Command injection', /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/i],
+  ['Command injection', COMMAND],
   ['Cross-site scripting', /<script|<svg|<img[^>]{1,200}?\bon\w{1,20}=|javascript:|onerror\s*=/i],
   // Code for PHP and Java, as the scans for ThinkPHP, PHPUnit, Struts, Confluence and Spring send it.
   ['Code injection', /<\?(?:php\b|=)|php:\/\/input|\b(?:allow_url_include|auto_prepend_file)\b|\bcall_user_func(?:_array)?\b|\bclass\.module\.classloader\b|\bjava\.lang\.(?:runtime|processbuilder)\b|%\{[^{}\n]{0,80}[#@(]/i],
