@@ -67,6 +67,7 @@ function normalizeCorpus(raw) {
           if (!item || typeof item !== 'object') continue;
           const slug = corpusSlug(item.id);
           if (!slug || typeof item.body !== 'string' || !item.body.trim()) continue;
+          if (out.has(slug)) continue; // first corpus entry for a slug wins (deterministic, no silent overwrite)
           let title = '';
           for (const k of titleKeys) {
             if (typeof item[k] === 'string' && item[k].trim()) { title = item[k].trim(); break; }
@@ -155,8 +156,8 @@ export function makeContentStore(worldOrCtx, maybeOpts = {}) {
   // render() fills with the real sid, so a rendered title line can differ
   // from the menu title only in slot values, never in leftover braces.
   function docs() { return mergedDocs.map((d) => ({ slug: d.slug, title: fillText(d.title, d.slug, ''), kind: d.kind })); }
-  function hasDoc(slug) { return mergedMap.has(String(slug ?? '').trim().toLowerCase()); }
-  function titleOf(slug) { const d = mergedMap.get(String(slug ?? '').trim().toLowerCase()); return d ? fillText(d.title, d.slug, '') : null; }
+  function hasDoc(slug) { return mergedMap.has(String(slug ?? '').trim().toLowerCase().replace(/\.txt$/, '')); }
+  function titleOf(slug) { const d = mergedMap.get(String(slug ?? '').trim().toLowerCase().replace(/\.txt$/, '')); return d ? fillText(d.title, d.slug, '') : null; }
 
   // Deterministic slug for a share path on any surface. Filename keywords
   // map to the obvious document (so backup-token.txt is the backup doc
@@ -245,7 +246,7 @@ export function makeContentStore(worldOrCtx, maybeOpts = {}) {
     }
   }
   function fillText(text, slug, sid) {
-    return String(text ?? '').replace(/\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g, (_m, name) => fillSlot(name, slug, sid));
+    return String(text ?? '').replace(/\{\{\s*([A-Za-z][A-Za-z0-9_-]*)\s*\}\}/g, (_m, name) => fillSlot(name.replace(/-/g, '_'), slug, sid)); // hyphenated slots fill too - never leak a raw {{...}} template
   }
   function renderCorpus(entry, sid) {
     const slug = entry.slug;
@@ -305,7 +306,7 @@ export function makeContentStore(worldOrCtx, maybeOpts = {}) {
     }
   }
   function renderComputed(slug, sid) {
-    const key0 = String(slug ?? '').trim().toLowerCase();
+    const key0 = String(slug ?? '').trim().toLowerCase().replace(/\.txt$/, '');
     const corpusEntry = corpusDocs.get(key0);
     if (corpusEntry) return renderCorpus(corpusEntry, sid);
     const def = DOC_MAP.get(key0)

@@ -229,23 +229,31 @@ export const BOMB_DEPTH = 6, BOMB_BRANCH = 3;
 const bombCache = new Map();
 
 export function buildNestedZipBait({ world, entryPath, filename, innerName, content, depth = BOMB_DEPTH, branch = BOMB_BRANCH, corruptTail = false }) {
+  const contentBuf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+  // Key on the content HASH, not its length: per-session innermost text
+  // (sid tokens) has identical length across visitors - a length key
+  // served the first visitor's sid-token bomb to everyone after.
+  const contentHash = createHash('sha256').update(contentBuf).digest('hex');
   const cacheKey = createHash('sha256')
-    .update(`${world.hex(16, 'zipbait', 'cache', entryPath)}:${entryPath}:${filename}:${depth}:${branch}:${corruptTail ? 1 : 0}:${Buffer.isBuffer(content) ? content.length : String(content).length}`)
+    .update(`${world.hex(16, 'zipbait', 'cache', entryPath)}:${entryPath}:${filename}:${depth}:${branch}:${corruptTail ? 1 : 0}:${contentHash}`)
     .digest('hex');
   const hit = bombCache.get(cacheKey);
   if (hit) return hit;
-  let innermost = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+  let innermost = contentBuf;
   if (corruptTail && innermost.length > 64) {
     // The payload itself is damaged (truncated mid-line, garbled tail) while
     // every ZIP layer stays structurally valid: the extractor burns the
     // full expansion, then distrusts its own copy and starts over.
     const cut = Math.floor(innermost.length * 0.85);
     const tailLen = innermost.length - cut;
+    // Tile ONE garbled block instead of a chained-hash random stream:
+    // repeated bytes compress to nothing (the chained-hash version made
+    // the stored bomb ~10MB of incompressible tail per level), while
+    // the payload is still visibly damaged garbage at the tail.
     const tail = Buffer.alloc(tailLen);
-    let seed = createHash('sha256').update(`zipbait-corrupt:${entryPath}:${filename}`).digest();
+    const seed = createHash('sha256').update(`zipbait-corrupt:${entryPath}:${filename}`).digest();
     for (let off = 0; off < tailLen; off += seed.length) {
       seed.copy(tail, off, 0, Math.min(seed.length, tailLen - off));
-      seed = createHash('sha256').update(seed).digest();
     }
     innermost = Buffer.concat([innermost.subarray(0, cut), tail]);
   }
