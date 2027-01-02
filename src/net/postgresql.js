@@ -986,7 +986,7 @@ const descriptor = {
       emitTo(baseEvent(session, {
         event: 'session-end', action: 'session-end', type: 'session-end', reason,
         tls: !!session.tls,
-        user: session.user ? censorText(session.user, true) : undefined, database: session.database || undefined,
+        user: session.user ? censorText(session.user, true) : undefined, database: session.database ? censorText(session.database).slice(0, 128) : undefined,
         bytesIn: session.bytesIn, bytesOut: session.bytesOut, queries: session.queries,
         durationMs: Date.now() - session.startedAt,
       }));
@@ -1171,7 +1171,7 @@ const descriptor = {
           return fmt === 0 ? raw.toString('utf8') : null;
         });
         const binary = rawParams.map((raw, i) => raw !== null && (nf === 1 ? fmts[0] : (fmts[i] || 0)) !== 0);
-        const binaryHex = rawParams.map((raw, i) => (binary[i] ? { len: raw.length, hexTrunc: raw.toString('hex').slice(0, 64) } : null));
+        const binaryHex = rawParams.map((raw, i) => (binary[i] ? { len: raw.length, sha256: createHash('sha256').update(raw).digest('hex').slice(0, 16) } : null)); // hash only: hex would be trivially reversible bytes
         session.portals.set(portalName, { stmtName, sql: stmt.sql, params, binary, binaryHex, rawParams, resultFormats: rfmts });
         session.outbox.push(frame('2'));
         return;
@@ -1194,7 +1194,7 @@ const descriptor = {
           event: 'query', action: 'query', type: 'query', method: 'QUERY', path: '/postgresql/query',
           status: result.kind === 'error' ? 400 : 200, mode: 'extended',
           sql: censorText(trimStmt(stripComments(portal.sql))).slice(0, 2000),
-          statementName: portal.stmtName || undefined,
+          statementName: portal.stmtName ? censorText(portal.stmtName).slice(0, 128) : undefined,
           params: portal.params.map((p, i) => (portal.binary?.[i] ? portal.binaryHex[i] : (p === null ? null : markOf(p)))),
           classification: result.classification || '', rows: result.rows?.length || 0, tag: result.tag || '',
           ...(result.dangerous ? { dangerous: true, severity: 'high' } : {}),
