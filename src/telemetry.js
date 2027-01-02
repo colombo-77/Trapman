@@ -16,7 +16,8 @@ const MAX_SESSIONS = 5000, MAX_HOSTS = 3000, RECENT = 120, MAX_AGENTS = 8, MAX_L
 // reads the whole conversation again, which grows up to a limit.
 const STEP_PAUSE = 3000, FIRST_CALL = 15000, GROWTH = 5400, FULL_CALL = 87000, GROWING = Math.ceil((FULL_CALL - FIRST_CALL) / GROWTH);
 // Of all visitors together: many addresses must not fill the memory.
-const ALL_HOSTS = 60000, ALL_RECENT = 40000, ALL_NOTES = 100000, KEPT = 5;
+// Every visitor keeps ten recent requests, so ALL_RECENT has to leave room for ten times MAX_SESSIONS.
+const ALL_HOSTS = 60000, ALL_RECENT = 60000, ALL_NOTES = 100000, KEPT = 5;
 // Dollars for a million tokens read, for a cheap model and for an expensive one: round
 // figures, and no price list. After AWAY milliseconds without a request somebody has left.
 // The lower end of the range of tokens is this share of the estimate, as on the dashboard.
