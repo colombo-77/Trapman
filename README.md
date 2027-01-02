@@ -570,7 +570,11 @@ with ARTEX or the people behind it, and we do not endorse it or recommend using 
 
 ## In the news
 
+- 2027-01-02, i10X: [Trapman gives AI attack agents a fake company that never ends](https://i10x.ai/news/trapman-honeypot-ai-attack-agents-safety-setup)
+- 2027-01-01, explainx.ai: [Trapman Honeypot: Maze for AI Attack Agents](https://explainx.ai/blog/trapman-honeypot-maze-ai-attack-agents-github-january-2027)
+- 2027-01-01, よるの研究所 (Japanese): [AI攻撃エージェントを偽サーバーの迷路で足止めできる？](https://note.com/yoru_love_lab/n/n6d2698825b08)
 - 2027-01-01, Starlog: [Trapman: a honeypot maze that computes 48,384 fake hosts from one secret file](https://starlog.is/articles/ai-agents/colombo-77-trapman)
+- 2026-12-31, opensourceprojects.dev: [An endless honeypot maze for AI attack agents, in Node](https://www.opensourceprojects.dev/post/trapman)
 - 2026-12-31, Sulat: [Trapman is a fake company for AI hackers to get lost in](https://news.sulat.com/2026/12/31/trapman-honeypot/)
 - 2026-12-31, blackorbird on X: [A developer has open-sourced Trapman, a honeypot built specifically to trap AI hackers](https://x.com/blackorbird/status/2138615891159814229)
 - 2026-12-31, GeekNews (Korean): [Show HN: Trapman - AI 공격 에이전트를 붙잡는 끝없는 허니팟 미로](https://news.hada.io/topic?id=40032)
