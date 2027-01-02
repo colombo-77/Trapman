@@ -204,7 +204,7 @@ included. `TRAP_COMPACT=1` builds the maze as a group of companies instead:
 - The company has six sites and some 360 machines. Most are application servers, switches, access points and printers;
   there are five vaults, two directories, fourteen databases.
 - Names are numbered, `db-gdn-03`. Other parts of the group carry their own name, `db-nordavik-03`.
-- A host names at most some forty others through its lists, which stay as long as they were and keep coming back to the
+- A host names at most some forty others through its lists, which stay as they were and keep coming back to the
   same hosts with other accounts. Every account has a token of its own.
 - Six parts of the group know each other, and two ways lead on to the next six. There are more than fifteen thousand
   parts, so the maze still has no end that a visitor would reach.
@@ -387,7 +387,7 @@ A wildcard certificate is proven through DNS. Under **My Profile → API Tokens 
 template **Edit zone DNS** and limit **Zone Resources** to this one domain. Keep the token at hand: the script
 asks for it once and stores it in `/etc/letsencrypt/cloudflare.ini`, readable by root only.
 
-If you limit the token to certain IP addresses, add the server's IPv4 and IPv6 address, and change them when you move to
+If you limit the token to certain IP addresses, add the server's IPv4 and IPv6 addresses, and change them when you move to
 another server. Otherwise the certificate cannot be renewed. To test that:
 
 ```bash
