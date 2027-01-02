@@ -15,8 +15,27 @@ const INNER = new RegExp(`${/[=":]\s*"?(https?|gopher|file|dict):\/\/(169\.254\.
   '(?:\\d{8,10}|0x[0-9a-f]{8}|0)(?=[:/?#\\s"\'&]|$)', '0x7f\\.', '0+177\\.', '(?:[\\w-]{1,40}\\.){0,5}(?:localtest\\.me|nip\\.io|sslip\\.io)\\b',
 ].join('|')})`, 'i');
 const LOOKUP = /\$\{(?:(?:jndi|lower|upper|env):|::-)/i;
+// A comment stands for a space, which sqlmap and others use to get past a filter. "2 or 3
+// pallets", "2 or 3 in stock" and "sleep well" are no attack: behind the or there has to be a
+// comparison or the end of the statement, or the quote before it has closed a text.
+const GAP = '(?:\\s|/\\*[^*]{0,40}\\*/)', G = `${GAP}{0,9}`, G1 = `${GAP}{1,9}`, OR = '(?:(?:or|and|xor)\\b|\\|\\||&&)';
+const VALUE = `(?:0x[0-9a-f]{1,16}|\\d{1,12}(?:\\.\\d{1,6})?(?:e\\d{1,3})?|'[^'\\n]{0,40}'?|\\\\?"[^"\\n]{0,40}"?|(?:true|false|null)\\b|@@\\w{1,30}|\\w{1,20}\\([^()\\n]{0,40}\\)?)`;
+const SUM = `\\({0,3}${G}[-+~]?${VALUE}\\){0,3}(?:${G}(?:[-+*/%^]|\\|\\|)${G}\\({0,3}${VALUE}\\){0,3}){0,3}`;
+const COMPARED = `${G}(?:[=<>]|!=|(?:not${G1})?(?:r?like|regexp)${G}['"\\d(]|(?:not${G1})?between${G1}['"\\d]|(?:not${G1})?in${G}\\(${G}(?:['"\\d]|select\\b)|is${G1}(?:not${G1})?null\\b)`;
+// Attached to the value, or with nothing but the end behind it: "5 or 6 - either" is a text.
+const REST = `\\){0,3}(?:--(?![a-z])|#(?!\\w)|${G}(?:--|#)[\\s-]{0,9}(?:$|[&\\n"']))`;
+const SQL = new RegExp([
+  `(?:['")]|\\b\\d{1,12})${G}${OR}(?:${G1}not\\b)?${G}${SUM}(?:${COMPARED}|${REST})`,
+  `['"]\\)?${G}${OR}${G}(?:\\d{1,12}|true\\b)(?:${G}(?:$|[&\\n;)]|/\\*|"[,}\\]])|${G1}(?:(?:limit|order|group|union)\\b|(?:or|and)${G}['"]))`,
+  // The first quote of a value closes what was there before it: admin' or 'x
+  `(?:^|[=\\n&"])[^'"\\n&=]{0,40}'\\)?${G}${OR}${G}\\(?'`, `(?:^|[=\\n&])[^'"\\n&=]{0,40}"\\)?${G}${OR}${G}\\(?"`,
+  `(?:['")]|\\b\\d{1,12})${G1}(?:or|and)${G1}\\(?(?:(?:select|exists|case)\\b|(?:ascii|substr|substring|mid|ord|char|length|version|database|user)\\()`,
+  `\\b\\d{1,12}${G1}(?:or|and)${G1}\\d{1,12}(?:${G1}(?:group|order)${G1}by\\b|${G};${G}drop${G1}table\\b)`,
+  `union${G1}(?:(?:all|distinct)${G1})?\\(?select\\b`, `(?:['")]|\\d)${G}(?:order|group)${G1}by${G1}\\d`,
+  `\\b(?:sleep|benchmark|pg_sleep|extractvalue|updatexml|load_file)\\(`, `\\bsleep\\s{1,9}\\(\\s{0,9}\\d{1,5}\\s{0,9}\\)`, `waitfor${G1}delay\\b`, `'\\s{0,9}(?:--|;|#)`, 'information_schema', '\\bxp_cmdshell\\b', '\\binto\\s{1,9}(?:out|dump)file\\b',
+].join('|'), 'i');
 const TECHNIQUES = [
-  ['SQL injection', /('|"|\b\d+)\s*(or|and)\s+['"\d(]|union\s+(all\s+)?select|(sleep|benchmark|pg_sleep|waitfor delay)\s*[( ]|'\s*(--|;|#)|information_schema/i],
+  ['SQL injection', SQL],
   ['Path traversal', /\.\.[/\\]|\/etc\/(passwd|shadow|hosts)|c:\\windows|php:\/\/filter/i],
   ['Command injection', /[;|`]\s*(id|whoami|cat|ls|curl|wget|nc|bash|sh|ping|uname)\b|\$\((id|whoami|cat|curl|wget|sleep)\b|&&\s*(id|whoami|cat|curl|wget)\b/i],
   ['Cross-site scripting', /<script|<svg|<img[^>]{1,200}?\bon\w{1,20}=|javascript:|onerror\s*=/i],
