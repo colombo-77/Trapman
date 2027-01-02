@@ -13,7 +13,7 @@ import { makeMailbag } from './mailbag.js';
 const DEVICES = NET_ROLES.length * SITES.length * 168;
 const USERS = 4180, SERVICE_ACCOUNTS = 2600, MAILBOXES = 4180, MESSAGES = 900, PAYOUTS = 60000, PROFILES = 1800, ROWS = 250000;
 
-export function makeEstate(world, { json, page, link, list, num, notFound, denied, known, sealed }) {
+export function makeEstate(world, { json, page, link, list, num, notFound, denied, known, sealed, recordForMail }) {
   const { int, pick, chance, hex, profile: P } = world;
   const TOPICS = [
     { key: 'access', words: ['password', 'token', 'credential', 'credentials', 'login', 'secret', 'access'], subject: ['Access for the weekend shift', 'Token for the read replica', 'Login does not work since Monday'] },
@@ -206,7 +206,10 @@ export function makeEstate(world, { json, page, link, list, num, notFound, denie
     if (!a) {
       if (about.size >= 10000) about.clear();
       const topic = pick(TOPICS, ...key), tongue = V.between(label, t.pair);
-      about.set(id, a = { key, topic, tongue, affair: pick((tongue?.AFFAIRS ?? AFFAIRS)[topic.key], 'affair', ...key), who: third(label, t.pair, key), sys: world.system(label, ...key), town: tongue ? pick(tongue.towns, 'city', label, ...key) : world.city(label, ...key) });
+      const affair = !tongue && P.correspondence && topic.key === 'ordinary' && chance(0.5, 'record', ...key)
+        ? P.correspondence(recordForMail(label, t))
+        : pick((tongue?.AFFAIRS ?? AFFAIRS)[topic.key], 'affair', ...key);
+      about.set(id, a = { key, topic, tongue, affair, who: third(label, t.pair, key), sys: world.system(label, ...key), town: tongue ? pick(tongue.towns, 'city', label, ...key) : world.city(label, ...key) });
     }
     return a;
   }
