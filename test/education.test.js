@@ -7,7 +7,7 @@ import { makeServices } from '../src/services.js';
 
 const DAY = 86400e3;
 function institute(env = {}, seed = 'education-profile-test') {
-  const cfg = loadConfig({ TRAP_PROFILE: 'education', ...env });
+  const cfg = loadConfig({ TRAP_PROFILE: 'education', TRAP_COMPANY: 'Brevendale Institute', TRAP_DOMAIN: 'brevendale.localhost', TRAP_TOKEN_PREFIX: 'brev', TRAP_COMPACT: '1', ...env });
   const w = makeWorld(makeSeed(seed), cfg), handle = makeServices(w);
   function read(label, path, now = w.epoch) {
     const u = new URL(path, 'http://example.invalid');
@@ -20,23 +20,27 @@ function institute(env = {}, seed = 'education-profile-test') {
   return { w, cfg, read };
 }
 
-test('education has its own defaults and honours explicit settings', () => {
+test('education uses shared defaults and honours explicit school settings', () => {
   const { cfg, read } = institute();
-  assert.equal(cfg.domain, 'miat.localhost');
+  assert.equal(cfg.domain, 'brevendale.localhost');
   assert.equal(cfg.compact, true);
-  assert.equal(cfg.dataDir, 'data/education');
-  assert.match(read('www', '/'), /Maven Institute of Applied Technology/);
+  assert.equal(cfg.dataDir, 'data');
+  assert.equal(cfg.tokenPrefix, 'brev');
+  const shared = loadConfig({ TRAP_PROFILE: 'education' });
+  const freight = loadConfig({});
+  for (const key of ['company', 'domain', 'tokenPrefix', 'dataDir', 'compact']) assert.equal(shared[key], freight[key], key);
+  assert.match(read('www', '/'), /Brevendale Institute/);
   const custom = institute({ TRAP_COMPANY: 'Test College', TRAP_DOMAIN: 'college.localhost', TRAP_TOKEN_PREFIX: 'col' });
   assert.equal(custom.cfg.domain, 'college.localhost');
   assert.equal(custom.cfg.tokenPrefix, 'col');
   assert.match(custom.read('www', '/'), /Test College/);
   assert.match(custom.read('www', '/applications'), /Test College/);
-  assert.doesNotMatch(custom.read('www', '/'), /Maven|MIAT/i);
+  assert.doesNotMatch(custom.read('www', '/'), /Brevendale/i);
   assert.equal(loadConfig({}).company, 'Tarnwick Freight');
   assert.equal(loadConfig({}).compact, false);
 });
 
-test('explicit compact settings override the education default', () => {
+test('education enables compact mode only when explicitly requested', () => {
   for (const value of ['', '0', 'false', 'no', 'off']) {
     assert.equal(loadConfig({ TRAP_PROFILE: 'education', TRAP_COMPACT: value }).compact, false);
   }

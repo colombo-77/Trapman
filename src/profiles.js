@@ -162,7 +162,6 @@ const PATHWAYS = [
 ];
 
 const EDUCATION = {
-  defaults: { company: 'Maven Institute of Applied Technology', domain: 'miat.localhost', prefix: 'miat', compact: true, dataDir: 'data/education' },
   namedHome: true,
   campuses: [['wtq', 'Wattle Quay'], ['bbr', 'Bellbark Rise'], ['tlm', 'Tallowmere'], ['lsp', 'Larkspur Bend'], ['bsi', 'Banksia Inlet'], ['srk', 'Sorrell Creek']],
   headline: 'From diploma to degree',
