@@ -81,6 +81,24 @@ test('nor does one in the full capture', async () => {
   assert.deepEqual(parsed(await readFile(file, 'utf8')).map((e) => e.start?.version ?? e.ts), [1, 'x']);
 });
 
+test('a complete event without a newline replays at the byte limit without growing the log', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'trapman-')), file = join(dir, 'events.jsonl');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const text = JSON.stringify({ ts: 1, sid: '12345678', ip: '192.0.2.1', method: 'GET', host: 'api', path: '/café', status: 200, bytes: 1 });
+  for (const room of [0, 1]) {
+    await writeFile(file, text);
+    const log = new Telemetry({ dir, maxLogBytes: Buffer.byteLength(text) + room, origins: new Origins() });
+    await log.load();
+    assert.equal(log.overview().totals.requests, 1);
+    assert.equal(await readFile(file, 'utf8'), room ? text + '\n' : text);
+    assert.equal(log.logFull, true);
+    log.maxLogBytes = 1e6;
+    log.record(JSON.parse(text));
+    await log.writing;
+    assert.equal(await readFile(file, 'utf8'), `${text}\n${text}\n`);
+  }
+});
+
 test('repairing a capture at startup respects its byte limit', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'trapman-')), file = join(dir, '2026-12-31.jsonl');
   t.after(() => rm(dir, { recursive: true, force: true }));
