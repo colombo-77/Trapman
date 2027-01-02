@@ -177,6 +177,8 @@ linked. A web proxy in front reorders headers, so every client then gets a simil
   million to an expensive one at $5, and the time they were kept busy. Both are rough. Text that a model reads again is
   often billed for less, a plain script pays nothing, and two addresses used at once count their time twice. A visitor
   who keeps changing address gets figures that are too low.
+- **Runs side by side.** From the second run on, a table compares them: who took a bait, how long a typical visitor stayed
+  and who left after one request. As JSON on `http://localhost:9091/api/compare`.
 - **Learned over time.** Which hunt keeps visitors busy, techniques tried, which bait gets used and how fast, and what visitors look for
   that the maze lacks. Rebuilt from the log at each start; as JSON on `http://localhost:9091/api/learned`.
   By default the maze does not change itself: new bait is your decision.
@@ -519,7 +521,6 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 **Seeing more**
 
 - **Replay a run.** Press play and watch the map grow, then save it as an animated SVG like the one at the top.
-- **Two runs side by side.** Did the last change keep them longer, or did it scare them off?
 - **Many traps, one dashboard.** Read the logs of several servers and spot the same operator at more than one.
 - **Share what you learn.** Export techniques and traces as a file, for example STIX or CSV, for other defenders.
 

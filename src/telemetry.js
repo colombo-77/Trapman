@@ -436,6 +436,7 @@ const PAUSE = 60000, MAX_PAUSES = 8, MAX_RUNS = 50;
 // One JSON line per request, and one for each run that is started. The log is
 // only ever added to; the numbers are rebuilt from it at start. A request
 // belongs to the run whose start is the latest one before it.
+const COMPARED = 180000; // how long a comparison of the runs is kept
 export class Telemetry {
   constructor({ dir, maxLogBytes, origins, restore = null }) {
     this.origins = origins; this.restore = restore;
@@ -625,6 +626,28 @@ export class Telemetry {
       runs: this.runs.map(({ id, name, from, stats: s }, i) => ({ id, name, from, to: this.runs[i + 1]?.from ?? null, requests: [...s.sessions.values()].reduce((n, x) => n + x.requests, 0) })),
       pauses: [...this.pauses].reverse(), whole: this.all.reach(), ...stats.overview(),
     };
+  }
+  // All runs, one line each: did the last change keep visitors longer, or did it scare them off?
+  // How long somebody stayed is told for each address, and for those with a single request it
+  // cannot be known. The middle one counts, as one busy visitor would lift an average.
+  // It goes through one run at a time and lets the maze work in between. The result is kept for a
+  // few minutes, and not for good: a later visit can still tie two addresses of an old run.
+  compare(now = Date.now()) {
+    const { runs } = this, key = runs.map((r) => r.id).join(), last = this.compared;
+    if (last && last.all === this.all && last.key === key && now - last.at < COMPARED) return last.result;
+    const result = Telemetry.sideBySide([...runs]), kept = this.compared = { all: this.all, key, at: now, result };
+    result.catch(() => { if (this.compared === kept) this.compared = null; });
+    return result;
+  }
+  static async sideBySide(runs) {
+    const rows = [], middle = (list) => (list.length ? list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)] : null);
+    for (const [i, { id, name, from, stats }] of runs.entries()) {
+      await new Promise((r) => { setImmediate(r); });
+      const { operators, hooked, depth, hosts, requests, tokens, blocked } = stats.overview().totals, all = [...stats.sessions.values()];
+      const first = all.reduce((n, s) => Math.min(n, s.first), Infinity);
+      rows.push({ id, name, from: from || (all.length ? first : null), to: runs[i + 1]?.from ?? null, operators, hooked, depth, hosts, requests, tokens, blocked, single: all.filter((s) => s.requests < 2).length, addresses: all.length, stay: middle(all.filter((s) => s.requests > 1).map((s) => s.busy)) });
+    }
+    return rows;
   }
   map(sid, run = 'all') { return this.view(run)?.map(sid) ?? null; }
   detail(sid, run = 'all') { return this.view(run)?.detail(sid) ?? null; }

@@ -84,6 +84,21 @@ const day = (ts) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month
 function fill(id, list, cells) {
   $(id).replaceChildren(...(list.length ? list.map((x) => el('tr', {}, ...cells(x))) : [el('tr', {}, el('td', { className: 'muted', colSpan: 5, textContent: 'Nothing yet' }))]));
 }
+// The server keeps the result for some minutes, so this is asked for once a minute and when a
+// run is added. Nothing else waits for it, and without an answer the last one stays.
+let compared = { runs: 0, at: 0 };
+async function compareRuns(data) {
+  if (data.runs.length < 2) $('compare').hidden = true;
+  if (data.runs.length < 2 || (compared.runs === data.runs.length && Date.now() - compared.at < 60000)) return;
+  const mine = compared = { runs: data.runs.length, at: Date.now() };
+  const list = await get('/api/compare').catch(() => null);
+  if (!list || mine !== compared) return;
+  $('compare').hidden = false;
+  const share = (n, of) => (of ? `${n} (${Math.round((100 * n) / of)}%)` : '-');
+  fill('compared', list.reverse(), (r) => [
+    el('td', { textContent: r.name }), num(r.from ? span((r.to ?? data.now) - r.from) : '-'), num(r.operators), num(share(r.hooked, r.operators)), num(r.stay === null ? '-' : span(r.stay)), num(share(r.single, r.addresses)),
+    num(r.depth), num(r.hosts.toLocaleString('en')), num(r.requests.toLocaleString('en')), num(range(r.tokens))]);
+}
 const TIER = { high: 'High', medium: 'Medium', low: 'Low', info: 'Info' };
 function renderLearned(k) {
   const name = (x, title = '') => el('td', { textContent: x.name, title });
@@ -219,6 +234,7 @@ async function refresh() {
     renderTiles(data.totals, data.whole);
     renderSessions(data);
     renderNetworks(data);
+    compareRuns(data);
     renderLearned(data.learned);
     renderAdapt(data.adapt, data.totals.blocked);
     await networkMap.update(data, asked, get, current);
