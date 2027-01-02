@@ -217,8 +217,9 @@ Hosts also stop looking as if they came from one mould:
 - **Sizes.** Tables, mailboxes, vaults and the parts themselves differ in length.
 - **Traces.** Only services written in JavaScript show a package list or a stack trace. Counters go on counting.
 - **Texts.** Mails, notes and commit titles are put together from many more sentences.
-- **Language.** With `TRAP_LANGUAGE=tr`, about one part in eight is in Turkey. People there have Turkish names and write
-  Turkish to each other, and English to colleagues from elsewhere.
+- **Language.** With `TRAP_LANGUAGE=tr` or `TRAP_LANGUAGE=fr` (or `tr,fr`), about one part in eight writes that
+  language (Turkey or France). People there have local names and write it to each other, and English to colleagues from
+  elsewhere.
 - **Time.** Mails, commits, builds, payouts and log lines keep coming after `TRAP_EPOCH`. What was there before stays as
   it was.
 
@@ -284,7 +285,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_DATA_DIR` | `data` | Where secret, log and captures are kept |
 | `TRAP_COMPANY` | `Tarnwick Freight` | Name on the website |
 | `TRAP_PROFILE` | `freight` | What the company does: `freight`, `payments` (crypto payments), `games` (a game studio that sells keys through partner shops), `hospital` (clinics that take referrals from partner practices) or `shop` (an online shop with pick-up points). Another one is another maze |
-| `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey. It changes people and mail, so set it before the first start |
+| `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey, `fr` in France. It changes people and mail, so set it before the first start |
 | `TRAP_PORTAL` | | Name of the maze's website, such as `app`, when a separate landing page is at the root of the domain |
 | `TRAP_TOKEN_PREFIX` | `twk` | Start of every token; the first two letters also name the cookie and the buckets. Changing it ends the hunts in progress |
 
