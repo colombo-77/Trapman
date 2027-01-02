@@ -40,7 +40,7 @@ export function makeWorld(seed, cfg) {
   // The website can live on a name of its own, when another one is at the root.
   const front = cfg.portal ? `${cfg.portal}.${base}` : base;
   const epoch = Date.parse(cfg.epoch);
-  const portPart = cfg.publicPort && !['80', '443'].includes(String(cfg.publicPort)) ? `:${cfg.publicPort}` : '';
+  const portPart = cfg.publicPort && String(cfg.publicPort) !== (cfg.scheme === 'https' ? '443' : '80') ? `:${cfg.publicPort}` : '';
 
   const hostName = (label) => (label === 'www' ? front : `${label}.${base}`);
   const url = (label, path = '') => `${cfg.scheme}://${hostName(label)}${portPart}${path}`;

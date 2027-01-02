@@ -86,6 +86,14 @@ test('the handover lists no wallet or key before the first one', () => {
 // The rate-limit map keeps 20000 buckets; that case is in review-lru.test.js,
 // because flooding the map costs about ten seconds.
 
+test('the public port is left out only when it is the default of the scheme', () => {
+  const at = (scheme, port) => makeWorld(makeSeed(SECRET), loadConfig({ TRAP_SCHEME: scheme, TRAP_PUBLIC_PORT: port })).url('www');
+  assert.ok(!/:\d+$/.test(at('http', '80')), 'http:80 has no port');
+  assert.ok(!/:\d+$/.test(at('https', '443')), 'https:443 has no port');
+  assert.ok(at('https', '80').endsWith(':80'), 'https:80 keeps its port');
+  assert.ok(at('http', '443').endsWith(':443'), 'http:443 keeps its port');
+});
+
 test('dashboard cookie check finds a valid cookie among duplicates and whitespace', () => {
   const access = new Access(null), token = access.issue(), now = 1e12;
   const pair = access.login(token, now).split(';')[0];
@@ -98,4 +106,11 @@ test('dashboard cookie check finds a valid cookie among duplicates and whitespac
   assert.equal(access.allows(`${expired}; ${name}=bad`, now), false);
   assert.equal(access.allows(null, now), false);
   assert.equal(access.allows(123, now), false);
+});
+test('without TRAP_PUBLIC_PORT, a listening port of 80 or 443 gives the default port of the scheme', () => {
+  const at = (env) => makeWorld(makeSeed(SECRET), loadConfig(env)).url('www');
+  assert.ok(!/:\d+$/.test(at({ TRAP_SCHEME: 'https', TRAP_PORT: '80' })), 'https with TRAP_PORT=80 has no port');
+  assert.ok(!/:\d+$/.test(at({ TRAP_SCHEME: 'http', TRAP_PORT: '443' })), 'http with TRAP_PORT=443 has no port');
+  assert.ok(at({ TRAP_SCHEME: 'https', TRAP_PORT: '8443' }).endsWith(':8443'), 'another port is kept');
+  assert.ok(at({ TRAP_SCHEME: 'https', TRAP_PORT: '80', TRAP_PUBLIC_PORT: '80' }).endsWith(':80'), 'an explicit public port is kept');
 });
