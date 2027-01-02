@@ -270,8 +270,9 @@ export function makeMailStore(worldOrCtx, maybeOpts = {}) {
     const nowKey = V ? nowOf(opts.now) : 0;
     const sidKey = opts.sid !== undefined && opts.sid !== null ? String(opts.sid) : (opts.leadFor ? null : '');
     const plainKey = opts.plain ? 'p' : '';
+    const leadKey = opts.leadFor ? String(opts.leadFor.login || opts.leadFor.email || '') : '';
     const cacheable = sidKey !== null && !opts.item;
-    const key = `${label} ${box} ${idx} ${nowKey} ${sidKey} ${plainKey}`;
+    const key = `${label} ${box} ${idx} ${nowKey} ${sidKey} ${plainKey} ${leadKey}`;
     if (cacheable) {
       const hit = cache.get(key);
       if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
@@ -349,10 +350,16 @@ export function makeMailStore(worldOrCtx, maybeOpts = {}) {
   // ---- submitted mail: captured in memory only, never spooled ---------------
   const captured = [];
   function appendCapture({ from = '', rcpts = [], subject = '', bodyText = '' } = {}) {
+    // Cap EVERY retained field, not just body: uncapped subject/from/rcpts
+    // x CAPTURE_KEEP entries is a memory-retention DoS (SMTP header
+    // continuations are not length-bound by the DATA body cap alone).
     const body = String(bodyText ?? '').slice(0, 8192);
-    const sha256 = createHash('sha256').update(JSON.stringify([String(from), [...rcpts].map(String), String(subject), body])).digest('hex');
+    const fromC = String(from ?? '').slice(0, 254);
+    const rcptsC = [...rcpts].slice(0, 50).map((r) => String(r).slice(0, 254));
+    const subjectC = subject ? String(subject).slice(0, 512) : undefined;
+    const sha256 = createHash('sha256').update(JSON.stringify([fromC, rcptsC, subjectC ?? '', body])).digest('hex');
     const id = sha256.slice(0, 12).toUpperCase();
-    captured.push({ id, from: String(from), rcpts: [...rcpts].map(String), subject: subject ? String(subject) : undefined, bodyText: body, size: Buffer.byteLength(body, 'utf8'), sha256 });
+    captured.push({ id, from: fromC, rcpts: rcptsC, subject: subjectC, bodyText: body, size: Buffer.byteLength(body, 'utf8'), sha256 });
     if (captured.length > CAPTURE_KEEP) captured.splice(0, captured.length - CAPTURE_KEEP);
     return id;
   }
