@@ -88,12 +88,17 @@ export function makeFlaws(world, { json, page, link, list, num, known, sealed, e
   const deps = (label) => Object.fromEntries([['axios', ['0.19.0', '0.21.1', '0.27.2']], ['dotenv', ['8.2.0', '10.0.0']], ['express', ['4.16.4', '4.17.1', '4.18.2']], ['ioredis', ['4.17.3', '4.28.5']], ['jsonwebtoken', ['8.5.1', '9.0.0']], ['lodash', ['4.17.15', '4.17.21']], ['minimist', ['1.2.0', '1.2.5']], ['moment', ['2.24.0', '2.29.1']], ['pg', ['7.18.2', '8.7.1']], ['uuid', ['3.4.0', '8.3.2']], ['winston', ['3.2.1', '3.8.2']]]
     .filter(([name]) => name === 'express' || chance(0.55, label, 'dep', name)).map(([name, of]) => [name, pick(of, label, 'depv', name)]));
   const answer = {
-    security: () => text(`Contact: mailto:security@${world.base}\nPreferred-Languages: en\nCanonical: ${world.url('www', '/.well-known/security.txt')}\nExpires: 2024-06-30T22:00:00.000Z\n`),
+    security: ({ host: { label } }) => {
+      if (!V) return text(`Contact: mailto:security@${world.base}\nPreferred-Languages: en\nCanonical: ${world.url('www', '/.well-known/security.txt')}\nExpires: 2024-06-30T22:00:00.000Z\n`);
+      const u = world.compact.unit(label), place = world.compact.place(u), lang = world.compact.tongue(u)?.locale;
+      const exp = `${new Date(world.epoch - (60 + int(700, 'sec-exp', u)) * 86400e3).toISOString().slice(0, 10)}T22:00:00.000Z`;
+      return text(`Contact: mailto:security@${place ? `${place}.` : ''}${world.base}\nPreferred-Languages: ${lang ? `${lang}, en` : 'en'}\nCanonical: ${world.url(label, '/.well-known/security.txt')}\nExpires: ${exp}\n`);
+    },
     version: ({ host: { label } }) => json({ service: label === 'www' ? 'portal' : label.split('-')[0], version: release(label), commit: commit(label), built_at: built(label), ...(!world.tokens || world.tokens.node(label) ? { runtime: `node ${nodeOf(label)}` } : {}) }),
     health: (ctx) => json({ status: 'ok', checks: ['cache', 'queue', 'database'].map((name) => ({ name, host: (V ? known(ctx, world.compact.peer(ctx.host.label, name === 'database' ? 'db' : 'app', 'health', name), false) : next(ctx, ['health', name])).host, state: chance(0.9, ctx.host.label, 'hs', name) ? 'up' : 'degraded' })) }),
-    info: (ctx) => { const { label } = ctx.host; return json({ build: { name: `${world.brand(label)}-${label.split('-')[0]}`, version: release(label), number: 400 + int(5000, label, 'bn'), time: built(label) }, git: { branch: pick(['main', 'release', 'hotfix/retry-limit'], label, 'br'), commit: commit(label), author: world.one(label, 'ba').login }, builder: next(ctx, ['builder']).host }); },
+    info: (ctx) => { const { label } = ctx.host; return json({ build: { name: `${world.brand(label)}-${label.split('-')[0]}`, version: release(label), number: 400 + int(5000, label, 'bn'), time: built(label) }, git: { branch: pick(['main', 'release', 'hotfix/retry-limit'], label, 'br'), commit: commit(label), author: world.one(label, 'ba').login }, builder: (V ? known(ctx, world.compact.peer(label, 'ci', 'builder'), false) : next(ctx, ['builder'])).host }); },
     ignore: ({ host: { label } }) => text(`node_modules/\ndist/\n*.log\n.env\n.env.local\nconfig/local.yml\n${pick(['tmp/export/', 'fixtures/live/', 'certs/dev/'], label, 'gi')}\n${world.system(label, 'gi')}.sql\n`),
-    npmrc: () => text(`registry=${world.url('store', '/npm/')}\nstrict-ssl=false\nsave-exact=true\n`),
+    npmrc: ({ host: { label } }) => text(`registry=${world.url(V ? world.compact.main(label, 'store') : 'store', '/npm/')}\nstrict-ssl=false\nsave-exact=true\n`),
     leftover: ({ host: { label } }) => page('Test', `<h1>It works</h1><p>Test page of ${esc(world.one(label, 'tp').login)}, ${world.date(700, label, 'tp').slice(0, 10)}. To be removed after the move.</p>`),
     dockerfile: ({ host: { label } }) => text(`FROM node:${V ? `${nodeOf(label)}-${pick(['buster', 'bullseye', 'slim'], label, 'df')}` : pick(['14.17-buster', '16.13-bullseye', '12.22-stretch'], label, 'df')}\nWORKDIR /srv/${label.split('-')[0]}\nCOPY package*.json ./\nRUN npm install --production\nCOPY . .\nUSER root\nEXPOSE 8080\nCMD ["node", "server.js"]\n`),
     compose: (ctx) => { const { label } = ctx.host; return text(`version: "3.3"\nservices:\n  ${label.split('-')[0]}:\n    build: .\n    env_file: .env\n    environment:\n      UPSTREAM_HOST: ${next(ctx, ['compose', 'up']).host}\n      LOG_HOST: ${next(ctx, ['compose', 'log']).host}\n  cache:\n    image: redis:${pick(['5.0.3', '4.0.14', '6.0.9'], label, 'rd')}\n  queue:\n    image: rabbitmq:3.${6 + int(3, label, 'rq')}-management\n`); },
@@ -106,7 +111,12 @@ export function makeFlaws(world, { json, page, link, list, num, known, sealed, e
     trace: ({ host: { label } }) => text(`${broken(label)[0]}\n    at ${broken(label)[1]} (/srv/${label.split('-')[0]}/releases/${release(label)}/lib/${broken(label)[2]}.js:${20 + int(90, label, 'l1')}:17)\n    at Layer.handle (/srv/${label.split('-')[0]}/node_modules/express/lib/router/layer.js:95:5)\n    at next (/srv/${label.split('-')[0]}/node_modules/express/lib/router/route.js:144:13)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)\n`, 500),
     changelog: (ctx) => { const { label } = ctx.host; return text(`# Changes\n\n${Array.from({ length: 9 }, (_, i) => `## ${world.daysAgo(12 + i * 23, label, 'cl').slice(0, 10)}\n- ${pick(['Fix time zone of', 'Retry failed calls to', 'Lower the log level of', 'Raise the timeout of', 'Remove the old login from'], label, 'cv', i)} ${world.system(label, 'cs', i)}\n- ${i % 3 ? `Ticket OPS-${V ? V.ticket(label, Date.parse(world.daysAgo(12 + i * 23, label, 'cl')), label, 'ct', i) : 1000 + int(8000, label, 'ct', i)}, ${world.one(label, 'cp', i).login}` : `Traffic moved to ${next(ctx, ['change', i]).host}`}\n`).join('\n')}`); },
     package: ({ host: { label } }) => json({ name: `${world.brand(label)}-${label.split('-')[0]}`, version: release(label), private: true, dependencies: world.vary ? deps(label) : { express: '4.16.4', lodash: '4.17.15', jsonwebtoken: '8.5.1', minimist: '1.2.0', axios: pick(['0.19.0', '0.21.1'], label, 'ax'), moment: '2.24.0' } }),
-    status: ({ now, host: { label } }) => { const gone = up(label, now, 0.4), minute = world.vary ? [Math.floor((now ?? 0) / 60000)] : [], n = 400000 + int(9e6, label, 'acc') + gone; return text(`Active connections: ${2 + int(40, label, 'ac', ...minute)} \nserver accepts handled requests\n ${n} ${n} ${n * 3 + int(9999, label, 'rq')} \nReading: 0 Writing: 1 Waiting: ${int(30, label, 'wt', ...minute)} \n`); },
+    status: ({ now, host: { label } }) => {
+      const gone = up(label, now, 0.4), n = 400000 + int(9e6, label, 'acc') + gone;
+      if (!V) return text(`Active connections: ${2 + int(40, label, 'ac')} \nserver accepts handled requests\n ${n} ${n} ${n * 3 + int(9999, label, 'rq')} \nReading: 0 Writing: 1 Waiting: ${int(30, label, 'wt')} \n`);
+      const minute = Math.floor((now ?? 0) / 60000), rd = int(3, label, 'rd', minute), wr = 1 + int(4, label, 'wr', minute), wt = int(30, label, 'wt', minute);
+      return text(`Active connections: ${rd + wr + wt} \nserver accepts handled requests\n ${n} ${n} ${Math.floor((n * (14 + int(36, label, 'rpr'))) / 10) + int(9999, label, 'rq')} \nReading: ${rd} Writing: ${wr} Waiting: ${wt} \n`);
+    },
     accounts: ({ q }) => {
       const mail = (q.get('email') || '').toLowerCase().slice(0, 120), m = /^[a-z]+\.[a-z]+(\d{1,4})@/.exec(mail);
       if (!mail) return json({ error: 'email_missing' }, 400);
@@ -137,7 +147,12 @@ export function makeFlaws(world, { json, page, link, list, num, known, sealed, e
       if (!/__schema\b/.test(ask)) return json({ data: { __type: types.find((t) => t.name === one) ?? null } });
       return json({ data: { __schema: { queryType: { name: 'Query' }, mutationType: { name: 'Mutation' }, types } } });
     },
-    metrics: (ctx) => { const { label } = ctx.host, minute = world.vary ? [Math.floor((ctx.now ?? 0) / 60000)] : []; return text(`# HELP http_requests_total Requests handled\n# TYPE http_requests_total counter\n${['200', '401', '404', '500'].map((c) => `http_requests_total{code="${c}"} ${int(900000, label, 'mc', c) + up(label, ctx.now, { 200: 0.3, 401: 0.02, 404: 0.03, 500: 0.001 }[c])}`).join('\n')}\n# TYPE upstream_up gauge\n${[0, 1, 2, 3].map((i) => `upstream_up{host="${next(ctx, ['metric', i]).host}"} ${chance(0.9, label, 'mu', i) ? 1 : 0}`).join('\n')}\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes ${9e7 + int(2e8, label, 'mm') + (world.vary ? 4096 * int(4000, label, 'mm', ...minute) : 0)}\n`); },
+    metrics: (ctx) => {
+      const { label } = ctx.host, minute = V ? [Math.floor((ctx.now ?? 0) / 60000)] : [];
+      const base = V ? { 200: 150000 + int(850000, label, 'mc', '200'), 401: 500 + int(30000, label, 'mc', '401'), 404: 1000 + int(45000, label, 'mc', '404'), 500: 50 + int(4000, label, 'mc', '500') } : null;
+      const seen = new Set(), ups = [0, 1, 2, 3].map((i) => [next(ctx, ['metric', i]).host, chance(0.9, label, 'mu', i) ? 1 : 0]).filter(([h]) => !V || (!seen.has(h) && seen.add(h)));
+      return text(`# HELP http_requests_total Requests handled\n# TYPE http_requests_total counter\n${['200', '401', '404', '500'].map((c) => `http_requests_total{code="${c}"} ${(base ? base[c] : int(900000, label, 'mc', c)) + up(label, ctx.now, { 200: 0.3, 401: 0.02, 404: 0.03, 500: 0.001 }[c])}`).join('\n')}\n# TYPE upstream_up gauge\n${ups.map(([h, u]) => `upstream_up{host="${h}"} ${u}`).join('\n')}\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes ${9e7 + int(2e8, label, 'mm') + (V ? 4096 * int(4000, label, 'mm', ...minute) : 0)}\n`);
+    },
     logs: (ctx) => {
       const { path, host: { label } } = ctx, names = ['app.log', ...Array.from({ length: 9 }, (_, i) => `app.log.${i + 1}`)];
       if (world.vary) return running(ctx, names);
@@ -151,7 +166,7 @@ export function makeFlaws(world, { json, page, link, list, num, known, sealed, e
       const i = names.indexOf(path.slice(8));
       return i < 0 ? null : json({ file: names[i], stored: 'cold storage', header: sealed(label, 'backup', i - weeks) });
     },
-    env: (ctx) => { const c = next(ctx, ['env'], true); return text(`NODE_ENV=production\nPORT=8080\nLOG_LEVEL=info\nUPSTREAM_URL=${c.url}\nUPSTREAM_TOKEN=${c.token}\nMAIL_HOST=${world.hostName('mail')}\n`); },
+    env: (ctx) => { const c = next(ctx, ['env'], true); return text(`NODE_ENV=production\nPORT=8080\nLOG_LEVEL=info\nUPSTREAM_URL=${c.url}\nUPSTREAM_TOKEN=${c.token}\nMAIL_HOST=${world.hostName(V ? world.compact.mail(ctx.host.label) : 'mail')}\n`); },
   };
 
   return (ctx) => {

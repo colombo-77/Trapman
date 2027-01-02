@@ -315,3 +315,54 @@ test('the log is readable by its owner only, also one from an older version', as
   if (posix) assert.equal(await mode(), 0o600);
   assert.equal(next.sessions.size, 1);
 });
+
+test('status, metrics, build info and part settings stay consistent', () => {
+  const active = w.compact.machines('netbox').filter((d) => !['sw', 'ap', 'prn', 'store'].includes(d.role));
+  let statuses = 0, metrics = 0, infos = 0; const ratios = new Set();
+  for (const m of active) {
+    const st = ask(m.name, '/nginx_status');
+    if (st.status === 200) {
+      statuses++;
+      const ac = Number(/Active connections: (\d+)/.exec(st.body)[1]);
+      const [, acc, han, req] = /\n (\d+) (\d+) (\d+) /.exec(st.body).map(Number);
+      const [, rd, wr, wt] = /Reading: (\d+) Writing: (\d+) Waiting: (\d+)/.exec(st.body).map(Number);
+      assert.equal(ac, rd + wr + wt, `${m.name}: ${st.body}`);
+      assert.ok(wr >= 1 && acc === han && req >= acc, `${m.name}: ${st.body}`);
+      ratios.add(Math.round((req / acc) * 10));
+      const later = ask(m.name, '/nginx_status', w.epoch + 3600e3);
+      assert.ok(Number(/\n \d+ \d+ (\d+) /.exec(later.body)[1]) > req, m.name);
+    }
+    const mt = ask(m.name, '/metrics');
+    if (mt.status === 200 && mt.body.includes('http_requests_total')) {
+      metrics++;
+      const code = (c) => Number(new RegExp(`http_requests_total\\{code="${c}"\\} (\\d+)`).exec(mt.body)[1]);
+      assert.ok(code('200') > code('404') && code('200') > code('401') && code('200') > code('500') * 10, `${m.name}: ${mt.body}`);
+      const ups = [...mt.body.matchAll(/upstream_up\{host="([^"]+)"\}/g)].map((x) => x[1]);
+      assert.equal(new Set(ups).size, ups.length, `${m.name}: duplicate upstream_up`);
+    }
+    const info = ask(m.name, '/info');
+    if (info.status === 200) { infos++; assert.match(info.json.builder, /^ci-/, `${m.name}: ${info.json.builder}`); }
+  }
+  assert.ok(statuses > 10 && ratios.size > 4 && metrics > 10 && infos > 10, `${statuses} ${ratios.size} ${metrics} ${infos}`);
+
+  let envs = 0, npmrcs = 0, secs = 0; const expires = new Set();
+  for (let u = 1; u <= 30; u++) {
+    const place = w.compact.place(u), sub = w.compact.machines(`api-${place}-01`).filter((d) => !['sw', 'ap', 'prn', 'store'].includes(d.role));
+    for (const m of sub) {
+      const env = ask(m.name, '/.env');
+      if (env.status === 200) { envs++; assert.match(env.body, new RegExp(`MAIL_HOST=mail-${place}-01\\.`)); }
+      const npmrc = ask(m.name, '/.npmrc');
+      if (npmrc.status === 200) { npmrcs++; assert.match(npmrc.body, new RegExp(`registry=https?://store-${place}-01\\.`)); }
+      const sec = ask(m.name, '/.well-known/security.txt');
+      if (sec.status === 200) {
+        secs++;
+        assert.match(sec.body, new RegExp(`Contact: mailto:security@${place}\\.${w.base.replace('.', '\\.')}`));
+        assert.match(sec.body, new RegExp(`Canonical: https?://${m.name}\\.`));
+        const [, exp] = /Expires: (\S+)/.exec(sec.body);
+        assert.ok(Date.parse(exp) < w.epoch, exp);
+        expires.add(exp);
+      }
+    }
+  }
+  assert.ok(envs > 0 && npmrcs > 5 && secs > 10 && expires.size > 5, `${envs} ${npmrcs} ${secs} ${expires.size}`);
+});
