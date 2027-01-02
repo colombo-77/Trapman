@@ -97,12 +97,12 @@ export function makeVariety(world, tokens, company) {
       rosters.set(u, r = { list: [], used: new Map() });
     }
     while (r.list.length < n) {
-      const k = r.list.length + 1, j = joint(u), place = company.place(u), [given, family] = namesOf(local(u, k)), first = given('staff', u, k); let last = family('staff', u, k);
+      const k = r.list.length + 1, j = joint(u), place = company.place(u), t = local(u, k), [given, family] = namesOf(t), first = given('staff', u, k); let last = family('staff', u, k);
       // Two surnames with a hyphen are not usual in a part with a language of its own.
-      if (!local(u, k) && int(40, 'two names', u, k) === 0) { const more = family('second', u, k); if (more !== last) last += `-${more}`; }
-      const [a, b] = [first, last].map((x) => plain(x).toLowerCase()), times = (r.used.get(`${a} ${b}`) ?? 0) + 1, no = times > 1 ? times : '';
+      if (!t && int(40, 'two names', u, k) === 0) { const more = family('second', u, k); if (more !== last) last += `-${more}`; }
+      const [a, b] = [first, last].map((x) => t?.latin?.[x] ?? plain(x).toLowerCase()), times = (r.used.get(`${a} ${b}`) ?? 0) + 1, no = times > 1 ? times : '';
       r.used.set(`${a} ${b}`, times); listed++;
-      r.list.push({ name: `${first} ${last}`, login: `${a}${j}${b}${no}`, email: `${a}.${b}${no}@${place ? `${place}.` : ''}${base}`, team: teamOf(int(PEOPLE, 'team', u, k)) });
+      r.list.push({ name: t?.familyFirst ? `${last} ${first}` : `${first} ${last}`, login: `${a}${j}${b}${no}`, email: `${a}.${b}${no}@${place ? `${place}.` : ''}${base}`, team: teamOf(int(PEOPLE, 'team', u, k)) });
     }
     return { ...r.list[n - 1] };
   }
@@ -172,7 +172,7 @@ export function makeVariety(world, tokens, company) {
   const paid = new Map();
   function payroll(u) { let l = paid.get(u); if (!l) { if (paid.size >= 200) paid.clear(); paid.set(u, l = Array.from({ length: heads(u) }, (_, i) => i + 1).filter((n) => !guest(u, n))); } return l; }
   // Who works in a part abroad has an account in that country.
-  const paidTo = (u, who) => { const last = String(int(10000, 'paid to', u, who)).padStart(4, '0'), land = company.tongue(u)?.land; return land ? `${land}** **** **** ${last}` : bank(last, 'paid to', u, who); };
+  const paidTo = (u, who) => { const last = String(int(10000, 'paid to', u, who)).padStart(4, '0'), t = company.tongue(u), land = t?.land; return t?.account ? t.account(last) : land ? `${land}** **** **** ${last}` : bank(last, 'paid to', u, who); };
   const slips = (label, now) => payroll(unit(label)).length * Math.max(0, monthAt(Math.max(now ?? 0, world.epoch)) - monthAt(world.epoch));
   function payslip(label, n) {
     const list = payroll(unit(label)), all = list.length, first = world.size(40000, 6000, label, 'records'), late = n > first, x = late ? n - first - 1 : first - n;

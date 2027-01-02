@@ -129,7 +129,7 @@ flowchart TB
 | `src/trap.js` | The server a visitor talks to |
 | `src/world.js`, `src/estate.js`, `src/themes.js`, `src/profiles.js` | The invented company and its network |
 | `src/services.js`, `src/puzzles.js`, `src/dossiers.js`, `src/flaws.js` | Pages, puzzles, split affairs and weaknesses |
-| `src/letters.js`, `src/letters.tr.js`, `src/languages.js`, `src/variety.js`, `src/mailbag.js`, `src/repos.js`, `src/bulletin.js`, `src/tokens.js` | Texts, mail, source code, news and token formats, mostly for the company of real size |
+| `src/letters.js`, `src/letters.tr.js`, `src/letters.ja.js`, `src/languages.js`, `src/variety.js`, `src/mailbag.js`, `src/repos.js`, `src/bulletin.js`, `src/tokens.js` | Texts, mail, source code, news and token formats, mostly for the company of real size |
 | `src/telemetry.js`, `src/learn.js`, `src/diagnosis.js`, `src/origin.js`, `src/traces.js`, `src/capture.js` | What is recorded and concluded |
 | `src/adapt.js`, `src/firewall.js` | The optional reactions |
 | `src/company.js` | The company of real size: names, sites and who knows whom |
@@ -217,8 +217,9 @@ Hosts also stop looking as if they came from one mould:
 - **Sizes.** Tables, mailboxes, vaults and the parts themselves differ in length.
 - **Traces.** Only services written in JavaScript show a package list or a stack trace. Counters go on counting.
 - **Texts.** Mails, notes and commit titles are put together from many more sentences.
-- **Language.** With `TRAP_LANGUAGE=tr`, about one part in eight is in Turkey. People there have Turkish names and write
-  Turkish to each other, and English to colleagues from elsewhere.
+- **Language.** With `TRAP_LANGUAGE=tr`, about one part in eight is in Turkey, with `ja` in Japan, and with `tr,ja` in one of
+  the two. People there have names from that country and write its language to each other, and English to colleagues
+  from elsewhere.
 - **Time.** Mails, commits, builds, payouts and log lines keep coming after `TRAP_EPOCH`. What was there before stays as
   it was.
 
@@ -284,7 +285,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_DATA_DIR` | `data` | Where secret, log and captures are kept |
 | `TRAP_COMPANY` | `Tarnwick Freight` | Name on the website |
 | `TRAP_PROFILE` | `freight` | What the company does: `freight`, `payments` (crypto payments), `games` (a game studio that sells keys through partner shops), `hospital` (clinics that take referrals from partner practices) or `shop` (an online shop with pick-up points). Another one is another maze |
-| `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey. It changes people and mail, so set it before the first start |
+| `TRAP_LANGUAGE` | | Languages next to English, for `TRAP_COMPACT=1`: `tr` puts some parts of the group in Turkey, `ja` in Japan, `tr,ja` in both. It changes people and mail, so set it before the first start |
 | `TRAP_PORTAL` | | Name of the maze's website, such as `app`, when a separate landing page is at the root of the domain |
 | `TRAP_TOKEN_PREFIX` | `twk` | Start of every token; the first two letters also name the cookie and the buckets. Changing it ends the hunts in progress |
 
@@ -534,9 +535,9 @@ The house rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 - **More kinds of company.** There are five, `freight`, `payments`, `games`, `hospital` and `shop`. How about a school
   or an energy company? A kind is one block of words in [src/profiles.js](src/profiles.js): its teams, systems, records
   and news. Copy one, rewrite it and add it to `PROFILES`. A good first pull request.
-- **Another language.** A company in Malmö or Lyon would not write all its mail in English. Turkish is there, in
-  [src/letters.tr.js](src/letters.tr.js); another one is a file of the same form and a line in
-  [src/languages.js](src/languages.js).
+- **Another language.** A company in Malmö or Lyon would not write all its mail in English. Turkish and Japanese are
+  there, in [src/letters.tr.js](src/letters.tr.js) and [src/letters.ja.js](src/letters.ja.js); another one is a file of
+  the same form and a line in [src/languages.js](src/languages.js).
 - **More puzzles.** An old backup format, a badly made random number, a chain of signatures with one weak link. A script
   should need seconds to hours, and the prize is always one more host. See [src/puzzles.js](src/puzzles.js).
 
