@@ -413,3 +413,23 @@ test('what a run has counted goes to the one before it when its mark cannot be w
   for (const l of [log, restarted]) assert.deepEqual(l.overview().runs.map((r) => [r.id, r.requests]), [['first', 2]]);
   assert.deepEqual([log.gaps, log.logError], [false, null]);
 });
+
+test('a malformed event line keeps the recovered log marked incomplete', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'trapman-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'events.jsonl');
+  const now = Date.now() - 10000;
+  const ev = (ts, path) => ({ ts, sid: '0a0b0c0d', ip: '192.0.2.1', ua: 'curl/8', method: 'GET', host: 'api', path, status: 200, bytes: 1, auth: false });
+  await writeFile(file, `${JSON.stringify(ev(now, '/before'))}\n{"rid":"interrupted\n${JSON.stringify(ev(now + 2000, '/after'))}\n`);
+  const log = new Telemetry({ dir, maxLogBytes: 1e6, origins: new Origins() });
+  await log.load();
+  assert.equal(log.overview().totals.requests, 2);
+  assert.equal(log.gaps, true);
+  assert.equal(log.overview().log.gaps, true);
+  await assert.rejects(log.startRun({ from: now + 1000 }), /everything is in the log/);
+  log.record(ev(now + 3000, '/continued'));
+  await log.writing;
+  assert.equal(log.overview().totals.requests, 3);
+  await log.startRun();
+  while (log.writing) await log.writing;
+});

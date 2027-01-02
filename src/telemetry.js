@@ -458,7 +458,10 @@ export class Telemetry {
   async *lines(end) {
     if (end < 1) return;
     for await (const line of createInterface({ input: createReadStream(this.file, { end: end - 1 }) })) {
-      try { const ev = JSON.parse(line); if (ev) yield ev; } catch { /* a line cut off by a crash */ }
+      try { const ev = JSON.parse(line); if (ev) yield ev; } catch {
+        // Recover readable records, but a damaged record makes historical replay incomplete.
+        if (line.trim()) this.gaps = true;
+      }
     }
   }
   async load() {
@@ -621,7 +624,7 @@ export class Telemetry {
   overview(run = 'all') {
     const stats = this.view(run);
     return stats && {
-      now: Date.now(), log: { bytes: this.logBytes, max: this.maxLogBytes, full: this.logFull, error: this.logError }, originData: this.origins.loaded,
+      now: Date.now(), log: { bytes: this.logBytes, max: this.maxLogBytes, full: this.logFull, error: this.logError, gaps: this.gaps }, originData: this.origins.loaded,
       runs: this.runs.map(({ id, name, from, stats: s }, i) => ({ id, name, from, to: this.runs[i + 1]?.from ?? null, requests: [...s.sessions.values()].reduce((n, x) => n + x.requests, 0) })),
       pauses: [...this.pauses].reverse(), whole: this.all.reach(), ...stats.overview(),
     };
