@@ -148,4 +148,46 @@ const SHOP = {
   invoice: (a, b) => `Commission, pick-up points ${a} and ${b}`, register: 'Accounts are made in the app and not on this site.',
 };
 
-export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP };
+// What a guarantee costs, by its kind: hundredths of a percent of the amount, and the
+// thousands of euros that are usual for one. None costs less than 150 euros.
+const GUARANTEES = { tender: [50, 30], advance_payment: [120, 180], performance: [150, 120], warranty: [90, 60] };
+
+// Promises nothing to a real person who comes by: companies only, and nothing is opened,
+// paid in or lent on the site. A reference names a guarantee for a company and never an
+// account, a card or a payment: nobody finds his own money in here.
+const BANK = {
+  headline: 'Accounts and guarantees for companies', intro: 'Business accounts, payments abroad and bank guarantees for 4,800 companies in 14 countries. Companies join through our branches only: no accounts are opened, no deposits are taken and no loans are given on this site.',
+  services: ['Business accounts', 'Payments abroad', 'Bank guarantees', 'Currency exchange'],
+  teams: ['Credit', 'Treasury', 'Settlement', 'Compliance', 'Platform', 'Risk', 'Data', 'Support', 'Integrations'],
+  systems: ['billing', 'accounts', 'guarantee', 'routing', 'payout', 'invoicing', 'statement', 'ledger', 'collateral', 'limits', 'pricing', 'screening'],
+  themes: {
+    cards: { tease: ['The card vault for the settlement run', 'Stored cards of the business accounts'] },
+    signing: { tease: ['The signing keys for the banking app', 'The release notary and its key store'] },
+    customers: { words: ['crm', 'contracts', 'companies', 'leads'], tease: ['The full customer export', 'Credit lines of the ten largest companies'], record: (w, l, n) => ({ segment: w.pick(['construction', 'machinery', 'export', 'wholesale'], l, 'seg', n), rows: 40 + w.int(2400, l, 'rows', n), columns: ['company', 'contact', 'phone', 'credit_line', 'margin'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['banking-app', 'statement-client', 'card-reader-fw', 'updater'],
+  lookup: { path: '/guarantees', title: 'Guarantee status', file: 'guarantees' }, ref: 'BG', item: 'guarantee', type: 'Guarantee', api: 'For companies: request guarantees and follow them from your own finance system.',
+  // The fee follows from the kind and the amount, which is always in whole hundreds.
+  record: (w, label, id) => {
+    const kind = w.pick(Object.keys(GUARANTEES), label, 'kd', id), [rate, usual] = GUARANTEES[kind], hundreds = 2 * usual + w.int(18 * usual, label, 'am', id);
+    return { status: w.pick(['requested', 'in_review', 'on_hold', 'issued'], label, 'st', id), kind, beneficiary_town: w.city(label, 'bt', id), amount_eur: 100 * hundreds, fee_eur: Math.max(15000, hundreds * rate) / 100 };
+  },
+  line: (r) => `${r.kind.replace('_', ' ')} guarantee, EUR ${r.amount_eur.toFixed(2)}`, columns: ['kind', 'amount_eur'],
+  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  course: { steps: [['requested', 2, 30], ['in_review', 12, 120]], held: ['on_hold', 12, 160], end: 'issued' },
+  news: ['Branch hours change in', 'Cut-off times change for', 'Guarantee forms change for', 'Portal maintenance in'], newsEnd: 'Guarantees already issued are not affected.',
+  // Nobody shall read here that a payment was only a test and is not charged, or where to
+  // turn to in an urgent case, such as a stolen card.
+  unsaid: ['Holiday times in', 'Test payments from'],
+  papers: ['Invoice', 'Request form', 'Fee quote', 'Register extract'], paper: (city, n, ref) => `Belongs to guarantee ${ref}.`,
+  sites: ['branch', 'office', 'operations room', 'data centre'], managers: 'branch-managers',
+  people: 'Contracts of the branch managers', peopleStory: 'the contracts for the branch managers are signed.',
+  daily: { words: ['meeting', 'lunch', 'holiday', 'counters'], subject: ['Payment run next week', 'Cash counter inspection', 'Parking during the works'] },
+  dailyStory: (town, who, sys) => [`the payment run for ${town} closes at 16:30 from next week. Files that arrive later go into the next one. Please tell the branches, last time only half of them knew.`, `the inspection of the cash counters is on Tuesday. Two of them in ${town} have no papers. ${who} is looking for them in the archive of ${sys}.`],
+  accounts: ['operations', 'payroll', 'collateral', 'nostro'], payees: ['Construction', 'Machinery', 'Engineering', 'Wholesale'],
+  client: 'customer', clients: ['Construction', 'Machinery', 'Engineering', 'Wholesale'], buyers: ['Trading', 'Industries', 'Construction', 'Engineering'], billed: ['Construction', 'Machinery', 'Engineering', 'Trading', 'Wholesale'],
+  // Not for guarantees: what those cost can be worked out, and the sum here would not fit.
+  invoice: (a, b) => `Account and payment fees, branches ${a} and ${b}`, register: 'Accounts are for companies and are opened at a branch.',
+};
+
+export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP, bank: BANK };
