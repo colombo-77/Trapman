@@ -46,7 +46,16 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (post && (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json')) return send(403, 'text/plain', 'Use the dashboard\n');
     const body = (done) => {
       let text = '';
-      req.setEncoding('utf8').on('data', (c) => { text += c; if (text.length > 2000) req.destroy(); }).on('end', async () => { try { await done(text); } catch (e) { failed(res, e); } });
+      let tooBig = false;
+      req.setEncoding('utf8').on('data', (c) => {
+        if (tooBig) return;
+        text += c;
+        if (text.length > 2000) {
+          tooBig = true;
+          send(413, 'text/plain', 'Too large\n');
+          res.once('finish', () => { try { req.destroy(); } catch { /* ignore */ } });
+        }
+      }).on('end', async () => { if (tooBig) return; try { await done(text); } catch (e) { failed(res, e); } });
     };
     if (post && path === '/login') {
       body(async (text) => {
@@ -95,5 +104,9 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
     if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     res.end('The dashboard cannot answer: see the log of the service\n');
   };
-  return http.createServer((req, res) => { try { answer(req, res); } catch (e) { failed(res, e); } });
+  const srv = http.createServer((req, res) => { try { answer(req, res); } catch (e) { failed(res, e); } });
+  srv.requestTimeout = 10000;
+  srv.headersTimeout = 5000;
+  srv.maxHeaderSize = 16384;
+  return srv;
 }
