@@ -48,14 +48,20 @@ export function createDashboard({ access, telemetry, capture, adapt, firewall, d
       let text = '';
       let tooBig = false;
       req.setEncoding('utf8').on('data', (c) => {
-        if (tooBig) return;
+        if (tooBig) return; // discard the rest of the oversize body as it arrives
         text += c;
         if (text.length > 2000) {
           tooBig = true;
           send(413, 'text/plain', 'Too large\n');
-          res.once('finish', () => { try { req.destroy(); } catch { /* ignore */ } });
+          // Do NOT destroy the socket yet: destroying mid-upload resets
+          // the connection and the 413 races the client's send buffer
+          // (clients saw ECONNRESET instead of the response). The data
+          // handler above keeps draining; 'end' destroys at the end.
         }
-      }).on('end', async () => { if (tooBig) return; try { await done(text); } catch (e) { failed(res, e); } });
+      }).on('end', async () => {
+        if (tooBig) { try { req.destroy(); } catch { /* ignore */ } return; }
+        try { await done(text); } catch (e) { failed(res, e); }
+      });
     };
     if (post && path === '/login') {
       body(async (text) => {
