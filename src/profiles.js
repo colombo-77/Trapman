@@ -148,4 +148,45 @@ const SHOP = {
   invoice: (a, b) => `Commission, pick-up points ${a} and ${b}`, register: 'Accounts are made in the app and not on this site.',
 };
 
-export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP };
+// What a payment costs the shop, by the way it was paid: hundredths of a percent, cents
+// for each payment, and the euros that are usual for one.
+const FEES = { card: [140, 10, 38], 'bank transfer': [0, 35, 140], 'e-wallet': [190, 0, 21], 'qr code': [70, 0, 9] };
+
+// Takes no money from a real person who comes by, and opens no account. A reference names
+// the weekly settlement of a shop and never a payment: nobody finds his own in here. Each
+// way of paying is settled on its own, so that a shop has up to four of them in a week.
+const PAYMENT_GATEWAY = {
+  headline: 'One checkout for cards, transfers and wallets', intro: 'Payment gateway for 640 shops in 14 countries, online and at the counter: card, bank transfer, e-wallet and QR code, settled once a week. Shops join through our partner banks only: no accounts are opened and no payments are taken on this site.',
+  services: ['Online checkout', 'Card readers', 'Weekly settlement for each way of paying', 'Dispute handling'],
+  teams: ['Acquiring', 'Settlement', 'Disputes', 'Billing', 'Platform', 'Risk', 'Data', 'Support', 'Integrations'],
+  systems: ['billing', 'acquiring', 'checkout', 'routing', 'payout', 'invoicing', 'webhook', 'ledger', 'dispute', 'merchant', 'pricing', 'screening'],
+  themes: {
+    cards: { tease: ['The card vault for the settlement run', 'Stored cards of the merchant accounts'] },
+    signing: { tease: ['The signing keys for the checkout library', 'The release notary and its key store'] },
+    customers: { words: ['crm', 'contracts', 'merchants', 'leads'], tease: ['The full merchant export', 'Contract rates of the ten largest merchants'], record: (w, l, n) => ({ segment: w.pick(['fashion', 'electronics', 'travel', 'tickets'], l, 'seg', n), rows: 40 + w.int(260, l, 'rows', n), columns: ['merchant', 'contact', 'phone', 'monthly_volume', 'fee_rate'], requested_by: w.one(l, 'req', n).login }) },
+  },
+  apps: ['merchant-app', 'checkout-sdk', 'card-reader-fw', 'updater'],
+  lookup: { path: '/settlements', title: 'Settlement status', file: 'settlements' }, ref: 'QN', item: 'settlement', type: 'Settlement', api: 'For merchants: follow settlements and read reports from your own shop system.',
+  // The fee follows from the way of paying, and what is left is what the shop gets.
+  record: (w, label, id) => {
+    const method = w.pick(Object.keys(FEES), label, 'mt', id), [rate, each, usual] = FEES[method], payments = 3 + w.int(900, label, 'pn', id);
+    const gross = payments * usual * (60 + w.int(90, label, 'gr', id)) + w.int(100, label, 'ct', id), fee = Math.round((gross * rate) / 10000) + payments * each;
+    return { status: w.pick(['calculated', 'sent_to_bank', 'on_hold', 'paid'], label, 'st', id), method, payments, gross_eur: gross / 100, fee_eur: fee / 100, net_eur: (gross - fee) / 100 };
+  },
+  line: (r) => `${r.payments} payments by ${r.method}, EUR ${r.net_eur.toFixed(2)}`, columns: ['method', 'payments', 'net_eur'],
+  // With TRAP_COMPACT=1 the status follows the age: at least and at most so many hours in each step.
+  course: { steps: [['calculated', 2, 20], ['sent_to_bank', 12, 72]], held: ['on_hold', 8, 96], end: 'paid' },
+  news: ['Settlement times change for', 'More shops take QR codes in', 'New partner bank in', 'Checkout maintenance in'], newsEnd: 'Settlements already sent are not affected.',
+  // Nobody shall read here that a payment was only a test and is not charged.
+  unsaid: ['Test payments from'],
+  papers: ['Invoice', 'Settlement report', 'Fee statement', 'List of payments'], paper: (city, n, ref) => `Belongs to settlement ${ref}.`,
+  sites: ['branch', 'office', 'operations room', 'data centre'], managers: 'branch-managers',
+  people: 'Contracts of the branch managers', peopleStory: 'the contracts for the branch managers are signed.',
+  daily: { words: ['meeting', 'lunch', 'holiday', 'readers'], subject: ['Settlement run next week', 'Card reader inspection', 'Parking during the works'] },
+  dailyStory: (town, who, sys) => [`the settlement run for ${town} closes at 16:30 from next week. Shops that are changed later go into the next one. Please tell the branches, last time only half of them knew.`, `the inspection of the card readers is on Tuesday. Two of them in ${town} have no papers. ${who} is looking for them in the archive of ${sys}.`],
+  accounts: ['operations', 'payroll', 'merchant funds', 'rolling reserve'], payees: ['Fashion', 'Electronics', 'Travel', 'Tickets'],
+  client: 'merchant', clients: ['Fashion', 'Electronics', 'Travel', 'Tickets'], buyers: ['Trading', 'Digital', 'Online', 'Retail'], billed: ['Fashion', 'Electronics', 'Travel', 'Retail', 'Tickets'],
+  invoice: (a, b) => `Card readers and service, branches ${a} and ${b}`, register: 'Accounts are for merchants and are opened by our partner banks.',
+};
+
+export const PROFILES = { freight: FREIGHT, payments: PAYMENTS, games: GAMES, hospital: HOSPITAL, shop: SHOP, 'payment-gateway': PAYMENT_GATEWAY };
