@@ -1,4 +1,4 @@
-// What stands under a headline of the website (TRAP_COMPACT=1), by how the headline
+// What stands under a headline of the website (the default, not TRAP_COMPACT=0), by how the headline
 // begins. {town}, {date} and {other} are filled in.
 const TEXTS = {
   'Settlement hours for': ['From {date} the settlement run for {town} starts at 15:30. What is confirmed later follows on the next working day.', 'Settlements for {town} are now booked twice a day, at 11:00 and 16:00. This begins on {date}.', 'On {date} there is one run for {town} only, at noon. The day after it is as usual.'],

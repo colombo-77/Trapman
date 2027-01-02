@@ -5,7 +5,7 @@ import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
 
 const SECRET = 'test-secret-test-secret-test-secret';
-const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', ...env }), SECRET, { persist: false });
+const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_COMPACT: '0', ...env }), SECRET, { persist: false });
 // Sends the bytes as they are and waits until the server hangs up.
 const raw = (port, text) => new Promise((resolve, reject) => { let out = ''; const s = connect(port, '127.0.0.1', () => s.write(text)); s.setTimeout(3000, () => s.destroy()).on('data', (c) => { out += c; }).on('close', () => resolve(out)).on('error', reject); });
 

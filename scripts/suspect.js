@@ -1,7 +1,7 @@
 // A visitor who smells a trap. It crawls a copy of the maze, started here in memory
 // with a secret of its own, and looks for what different hosts have in common. The
 // settings are those of the environment, nothing is written and nobody is called.
-//   TRAP_COMPACT=1 npm run suspect -- 6000
+//   npm run suspect -- 6000
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { loadConfig } from '../src/config.js';

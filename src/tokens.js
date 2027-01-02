@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-// With TRAP_COMPACT=1 no mark is shared by the whole network. Each kind of system in
+// By default, and not with TRAP_COMPACT=0, no mark is shared by the whole network. Each kind of system in
 // each part of the group has tokens, a cookie and headers of its own, as if they came
 // from different makers. What they look like is drawn from the secret, so nobody has
 // to choose it and it is written down nowhere.

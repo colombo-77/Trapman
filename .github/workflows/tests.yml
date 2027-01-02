@@ -23,5 +23,3 @@ jobs:
       - run: npm test
       # Always the same secret, so that a finding comes from the change and not from the draw.
       - run: npm run suspect -- 6000 0123456789abcdef0123456789abcdef
-        env:
-          TRAP_COMPACT: '1'

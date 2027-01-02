@@ -1,4 +1,4 @@
-// Host names as a real company has them, with TRAP_COMPACT=1. The company is a group:
+// Host names as a real company has them, by default, not with TRAP_COMPACT=0. The company is a group:
 // each part of it, such as a subsidiary or a supplier, has up to some sixty services and
 // three hundred ordinary machines. Six parts belong together and know each other, and
 // two ways lead on from them to the next six. Names are numbered, db-gdn-03, and every

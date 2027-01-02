@@ -4,7 +4,7 @@ import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
 import { request } from '../scripts/client.js';
 
-const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
+const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_COMPACT: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
 
 test('a port behind the forwarded address does not make every connection another visitor', async () => {
   const app = await start({ TRAP_TRUST_PROXY: '1', TRAP_ALLOW: '127.0.0.1,198.51.100.9' });

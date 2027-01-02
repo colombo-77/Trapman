@@ -5,7 +5,7 @@ import { loadConfig } from '../src/config.js';
 import { startApp } from '../src/app.js';
 import { request } from '../scripts/client.js';
 
-const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
+const start = (env = {}) => startApp(loadConfig({ TRAP_PORT: '0', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_COMPACT: '0', ...env }), 'test-secret-test-secret-test-secret', { persist: false });
 
 test('headers that try to get past a rule are recognised', () => {
   for (const h of [{ 'x-original-url': '/admin' }, { 'x-rewrite-url': '/admin' }, { 'x-http-method-override': 'PUT' }, { 'x-forwarded-for': '127.0.0.1' }, { 'x-forwarded-for': '127.0.0.1, 192.0.2.1' }, { 'x-real-ip': '::1' }, { 'x-custom-ip-authorization': '127.0.0.1' }, { 'x-forwarded-host': 'localhost:8080' }, { forwarded: 'for="[::1]";proto=http' }, { 'client-ip': '127.0.0.1:80' }]) assert.deepEqual(sidesteps(h), ['Access control bypass'], JSON.stringify(h));
