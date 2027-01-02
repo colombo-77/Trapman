@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 const number = (min, max, step = 'any') => ({ type: 'number', min, max, step });
 const toggle = { type: 'checkbox', role: 'switch' };
+const channels = ['Webhook', 'SES', 'Teams', 'Jira'];
 const groups = {
   traffic: ['Control how many requests the maze accepts.', [
     ['RATE', 'Requests per second', 'Sustained rate per client, from 0.1 to 10,000.', number(0.1, 10000)],
@@ -16,6 +17,7 @@ const groups = {
   ]],
   notifications: ['Watch active sessions on the dashboard. External delivery is optional.', [
     ['WATCH', 'Watchdog', 'Flag ARTEX signatures or agent-like behavior. Either can be misleading. Broader options also flag bait use or attack patterns.', { options: { agents: 'Suspected agents', bait: 'Agents + bait use', attacks: 'Agents + bait + attacks', off: 'Off' } }],
+    ['NOTIFY_WEBHOOK', 'Generic webhook / SIEM', 'Send JSON alerts to TRAP_WEBHOOK_URL. Set TRAP_WEBHOOK_TOKEN in the notifier for bearer authentication.', toggle],
     ['NOTIFY_SES', 'Amazon SES', 'Email via the AWS CLI using SES_FROM and SES_TO.', toggle],
     ['NOTIFY_TEAMS', 'Microsoft Teams', 'Post an Adaptive Card to TEAMS_WEBHOOK_URL.', toggle],
     ['NOTIFY_JIRA', 'Jira Automation', 'Use JIRA_WEBHOOK_URL and JIRA_WEBHOOK_TOKEN to trigger a rule.', toggle],
@@ -124,7 +126,7 @@ function build() {
   const feed = el('div', 'section-head');
   feed.append(el('h2', '', 'Active sessions'), Object.assign(el('span', 'hint'), { id: 'activity' }));
   $('page-notifications').append(feed, Object.assign(el('div'), { id: 'feed' }));
-  for (const name of ['SES', 'Teams', 'Jira']) {
+  for (const name of channels) {
     $('TRAP_NOTIFY_' + name.toUpperCase() + '-hint').after(Object.assign(el('div', 'sub'), { id: 'channel-' + name }));
   }
   for (const [label, variable, value] of [
@@ -249,7 +251,7 @@ async function delivery() {
     const status = await request('/api/notifications');
     if (id !== latest) return;
     $('delivery').textContent = status.error ? 'Cannot write alerts' : status.connected ? 'Connected' : 'Offline';
-    for (const name of ['SES', 'Teams', 'Jira']) $('channel-' + name).textContent = status.channels[name] || '';
+    for (const name of channels) $('channel-' + name).textContent = status.channels[name] || '';
     $('activity').textContent = state.active.TRAP_WATCH === 'off' ? 'Watchdog off' : status.alerts.length ? 'Last 3 minutes' : 'No recent alerts';
     const feed = $('feed');
     if (!feed.contains(document.activeElement)) feed.replaceChildren(...status.alerts.map((a) => {

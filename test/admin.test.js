@@ -44,7 +44,8 @@ test('invalid or protected changes cannot partially update a running instance', 
     { TRAP_EPOCH: '2026-02-30' }, { TRAP_PROFILE: 'constructor' }, { TRAP_LANGUAGE: 'tr' },
     { TRAP_COMPANY: 'New' }, { TRAP_WATCH: 'yes' }, { TRAP_CAPTURE: 'true' }, { TRAP_SECRET: 'private' },
     { DASH_HOST: 'localhost' }, { TRAP_TRUST_PROXY: '1' }, { TRAP_DATA_DIR: 'other' }, { TRAP_ALLOW: 'name' },
-    { TEAMS_WEBHOOK_URL: 'https://invalid.example' }, JSON.parse('{"__proto__":"test"}'),
+    { TEAMS_WEBHOOK_URL: 'https://invalid.example' }, { TRAP_WEBHOOK_URL: 'https://invalid.example' },
+    { TRAP_WEBHOOK_TOKEN: 'private' }, { TRAP_NOTIFY_WEBHOOK: 'yes' }, JSON.parse('{"__proto__":"test"}'),
   ]) {
     assert.throws(() => settings.save({ revision: before.revision, changes: { TRAP_FIREWALL: '1', ...bad } }));
     assert.deepEqual(settings.snapshot(), before);
@@ -81,7 +82,8 @@ test('both panels follow the flagged session, and a restart never reissues an al
 });
 
 test('admin requires a valid dashboard session and same-origin JSON, applies changes live and never returns secrets', async (t) => {
-  const { settings, vars } = fixture(t, { JIRA_WEBHOOK_TOKEN: 'do-not-display', TRAP_DELAY_MS: '0' });
+  const { settings, vars } = fixture(t, { JIRA_WEBHOOK_TOKEN: 'do-not-display', TRAP_DELAY_MS: '0',
+    TRAP_WEBHOOK_URL: 'https://receiver.invalid/private', TRAP_WEBHOOK_TOKEN: 'hidden-token' });
   const app = await startApp(settings.cfg, vars.TRAP_SECRET, { settings });
   try {
     const origin = `http://localhost:${app.dashPort}`, token = app.access.issue(), cookie = app.access.login(token);
@@ -91,14 +93,16 @@ test('admin requires a valid dashboard session and same-origin JSON, applies cha
     for (const path of ['/admin.js', '/api/settings', '/api/notifications']) assert.equal((await ask(path)).status, 401);
     assert.match((await ask('/admin', headers)).text, /Administration/);
     const url = '/api/settings', current = await ask(url, headers);
-    for (const secret of [vars.TRAP_SECRET, token, vars.JIRA_WEBHOOK_TOKEN, vars.TRAP_DATA_DIR]) assert.ok(!current.text.includes(secret));
+    for (const secret of [vars.TRAP_SECRET, token, vars.JIRA_WEBHOOK_TOKEN, vars.TRAP_WEBHOOK_URL, vars.TRAP_WEBHOOK_TOKEN, vars.TRAP_DATA_DIR]) assert.ok(!current.text.includes(secret));
     assert.equal((await ask(url, { ...headers, host: 'elsewhere.test' })).status, 403);
     const { revision } = JSON.parse(current.text);
-    const body = JSON.stringify({ revision, changes: { TRAP_MAX_LOG_MB: '4', TRAP_FIREWALL: '1', TRAP_ADAPT: '1', TRAP_ALLOW: '127.0.0.1', TRAP_CAPTURE: '1' } });
+    const body = JSON.stringify({ revision, changes: { TRAP_MAX_LOG_MB: '4', TRAP_FIREWALL: '1', TRAP_ADAPT: '1', TRAP_ALLOW: '127.0.0.1', TRAP_CAPTURE: '1', TRAP_NOTIFY_WEBHOOK: '1' } });
     for (const other of [{ origin: 'https://elsewhere.test' }, { 'content-type': 'text/plain' }]) assert.equal((await ask(url, { ...headers, ...other }, body)).status, 403);
     assert.equal((await ask(url, headers, '{')).status, 400);
     assert.equal((await ask(url, headers, 'a'.repeat(17000))).status, 413);
     assert.equal((await ask(url, headers, body)).status, 200);
+    assert.equal(settings.cfg.notifyWebhook, true);
+    assert.equal(openSettings(vars).cfg.notifyWebhook, true);
     assert.equal((await ask(url, headers, body)).status, 409);
     const o = JSON.parse((await ask('/api/overview', headers)).text);
     assert.ok(o.adapt.firewall && o.adapt.on);

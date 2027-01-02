@@ -288,8 +288,9 @@ The dashboard shows up to five flagged sessions. Notifications shows up to 100. 
 opens the session's requests and network map across all runs. Alerts expire after three minutes
 without activity. Replaying the event log on startup does not trigger notifications.
 
-External delivery is off by default. Follow the [notification setup guide](docs/notifications.md)
-for Amazon SES, Microsoft Teams Workflows and Jira Automation. Leave the notifier stopped for local alerts only.
+External delivery is off by default. Use the [generic HTTPS webhook](docs/notifications.md#generic-webhook)
+to send JSON batches to a SIEM or trigger a workflow. The separate notifier also supports
+Amazon SES, Microsoft Teams Workflows and Jira Automation. Leave it stopped for local alerts only.
 
 ### Network map
 
@@ -324,7 +325,7 @@ is one extra line in it. A visitor keeps its depth, since that is its place in t
 | `TRAP_COMPACT` | | `1` makes the company the size of a real one, see [above](#a-company-of-real-size) |
 | `TRAP_FIREWALL` | | `1` blocks an obvious attack now and then |
 | `TRAP_WATCH` | `agents` | `off`, `agents`, `bait` (includes agents), or `attacks` (includes both) |
-| `TRAP_NOTIFY_SES`, `TRAP_NOTIFY_TEAMS`, `TRAP_NOTIFY_JIRA` | `0` | Set a channel to `1` to share active alert summaries with the optional notifier |
+| `TRAP_NOTIFY_WEBHOOK`, `TRAP_NOTIFY_SES`, `TRAP_NOTIFY_TEAMS`, `TRAP_NOTIFY_JIRA` | `0` | Set a channel to `1` to share active alert summaries with the optional notifier |
 | `TRAP_MAX_CAPTURE_MB` | `2000` | At this size the full capture stops; the dashboard says so |
 | `TRAP_TRUST_PROXY` | | `1` takes the client from the last `X-Forwarded-For` entry. Only behind your own proxy |
 | `TRAP_EPOCH` | `2026-12-20` | Newest date in the maze, a real day written like this one. Move it now and then so that it does not look abandoned |

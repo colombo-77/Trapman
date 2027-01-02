@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 // environment or the whole config: both can contain the maze secret.
 const live = {
   TRAP_WATCH: 'watch', TRAP_NOTIFY_SES: 'notifySES', TRAP_NOTIFY_TEAMS: 'notifyTeams', TRAP_NOTIFY_JIRA: 'notifyJira',
+  TRAP_NOTIFY_WEBHOOK: 'notifyWebhook',
   TRAP_RATE: 'rate', TRAP_BURST: 'burst', TRAP_MAX_ACTIVE: 'maxActive', TRAP_DELAY_MS: 'delayMs',
   TRAP_ALLOW: 'allow', TRAP_FIREWALL: 'firewall', TRAP_ADAPT: 'adapt',
   TRAP_MAX_LOG_MB: 'maxLogBytes', TRAP_MAX_CAPTURE_MB: 'maxCaptureBytes',

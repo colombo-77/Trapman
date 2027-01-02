@@ -26,7 +26,7 @@ function number(env, key, def, min, max, whole = false) {
 
 // "true" used to count as off without a word. It is refused and not taken for a 1, as
 // that would turn a running maze into another one.
-const SWITCHES = ['TRAP_TRUST_PROXY', 'TRAP_CAPTURE', 'TRAP_ADAPT', 'TRAP_COMPACT', 'TRAP_FIREWALL', 'TRAP_NOTIFY_SES', 'TRAP_NOTIFY_TEAMS', 'TRAP_NOTIFY_JIRA'];
+const SWITCHES = ['TRAP_TRUST_PROXY', 'TRAP_CAPTURE', 'TRAP_ADAPT', 'TRAP_COMPACT', 'TRAP_FIREWALL', 'TRAP_NOTIFY_SES', 'TRAP_NOTIFY_TEAMS', 'TRAP_NOTIFY_JIRA', 'TRAP_NOTIFY_WEBHOOK'];
 
 export function loadConfig(env = process.env) {
   for (const key of SWITCHES) if (!/^(1|0|false|no|off)?$/i.test(env[key] ?? '')) throw new Error(`${key} must be 1, or empty for off`);
@@ -58,6 +58,7 @@ export function loadConfig(env = process.env) {
   if (!['off', 'agents', 'bait', 'attacks'].includes(watch)) throw new Error('TRAP_WATCH must be off, agents, bait or attacks');
   return {
     watch, notifySES: env.TRAP_NOTIFY_SES === '1', notifyTeams: env.TRAP_NOTIFY_TEAMS === '1', notifyJira: env.TRAP_NOTIFY_JIRA === '1',
+    notifyWebhook: env.TRAP_NOTIFY_WEBHOOK === '1',
     company, tokenPrefix, profile, portal, languages,
     dataDir, port, domain, scheme, epoch,
     host: env.TRAP_HOST || '127.0.0.1',

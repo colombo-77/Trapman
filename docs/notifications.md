@@ -22,6 +22,51 @@ in a separate environment permitted to reach just the configured providers. Shar
 `notifications` subdirectory of the data directory, with read and write access. The default
 Docker image contains only the maze and dashboard. Run the notifier from a separate checkout.
 
+### Generic webhook
+
+Use this channel for a SIEM, a workflow engine or your own HTTPS receiver. The receiver chooses
+the action. Trapman runs no scripts from an alert.
+
+1. Set `TRAP_WEBHOOK_URL` in the **notifier** environment to the receiver's HTTPS URL.
+   If it expects bearer authentication, set `TRAP_WEBHOOK_TOKEN` to the token without the
+   `Bearer ` prefix. Without a token, the notifier omits the Authorization header.
+2. Optionally set `TRAP_WEBHOOK_SOURCE` to a unique installation name such as `lab-01`.
+   The default is `trapman`. Use up to 64 letters, digits, dots, underscores or hyphens.
+3. Run `npm run notify` and enable **Admin → Notifications → Generic webhook / SIEM**.
+   For deployment-managed settings, use `TRAP_NOTIFY_WEBHOOK=1` on the maze instead.
+   To inspect the JSON without sending it, use the dry run above.
+
+Each HTTPS POST uses `Content-Type: application/json` and includes up to 100 new or escalating
+alerts. A receiver should process each entry in `alerts` and return a 2xx status within ten
+seconds. Redirects fail. Timestamps are UTC. A typical body looks like this.
+
+```json
+{
+  "schema": "trapman.watchdog.v1",
+  "source": "lab-01",
+  "sent_at": "2027-01-01T00:00:05.000Z",
+  "alerts": [
+    {
+      "id": "1234abcd-1798761600000-1",
+      "session": "1234abcd",
+      "level": 1,
+      "reason": "Service bait used",
+      "first_seen": "2027-01-01T00:00:00.000Z",
+      "last_seen": "2027-01-01T00:00:04.000Z",
+      "requests": 23,
+      "depth": 2,
+      "watch": "http://localhost:9091/?watch=1234abcd"
+    }
+  ]
+}
+```
+
+Use `source` and `id` together to deduplicate retries and reminders. A higher level gets a new ID.
+Levels are 0 for an attack pattern, 1 for service bait use, 2 for possible agent or manual testing,
+and 3 for an ARTEX client signature. These describe the detection signal. They do not confirm compromise.
+
+### Other destinations
+
 | Channel | Notifier environment | Provider setup |
 | --- | --- | --- |
 | Amazon SES | `SES_FROM`, `SES_TO` (comma-separated), `AWS_REGION` and optionally `AWS_PROFILE` | Install AWS CLI v2, configure credentials with permission to send via [SES v2](https://docs.aws.amazon.com/cli/latest/reference/sesv2/send-email.html), and use a verified sender. In the SES sandbox, verify recipients too. |
@@ -45,8 +90,9 @@ Check the AWS CLI, credentials or webhook configuration, then restart the notifi
 ## Volume and privacy
 
 Every four seconds during activity, Trapman updates a bounded local snapshot. The notifier polls
-every two seconds and ignores snapshots older than 15 seconds. It sends at most one summary per
-minute per channel, with the number of new alerts and a link to the highest priority one.
+every two seconds and ignores snapshots 15 seconds or older. It sends at most one batch per
+minute per channel. The generic webhook includes each eligible session. The other channels
+summarize the batch and link to the highest priority session.
 A continuing session at the same alert level is suppressed for ten minutes. A failed delivery
 can retry after a minute while the alert is active. Restarting the notifier clears its cooldowns.
 There is no backlog of historical notifications.

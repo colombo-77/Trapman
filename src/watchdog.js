@@ -8,7 +8,7 @@ import { replace } from './settings.js';
 // active through a thinking pause, then drops off until fresh evidence arrives.
 export const reasons = ['Attack pattern', 'Service bait used', 'Possible AI agent or manual testing', 'ARTEX client signature'];
 const minimum = { attacks: 0, bait: 1, agents: 2, off: 4 };
-export const channels = ['SES', 'Teams', 'Jira'];
+export const channels = ['SES', 'Teams', 'Jira', 'Webhook'];
 
 export class Watchdog {
   constructor(cfg) {
