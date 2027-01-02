@@ -79,6 +79,51 @@ function renderNetworks(data) {
     num(n.clients), num(n.taken), num(n.requests.toLocaleString('en')), num(range(n.tokens)))));
 }
 
+// Protocol counters since boot. Credential marks are one-way fingerprints:
+// equal marks mean the same password was tried, without revealing it.
+function renderNet(net) {
+  if (!$('netstats')) return; // page section not present yet: skip, never break the rest
+  // Status grid ("the zone"): one cell per listener plus every protocol
+  // seen in the log. Up = listener bound this boot; down = configured
+  // but failed; idle = bound but no traffic counted yet. Counts come from
+  // the same snapshot as the table below.
+  if ($('zone')) {
+    const cells = [];
+    const byName = new Map(Object.entries(net?.protocols ?? {}));
+    const listenerNames = new Set();
+    for (const l of net?.listeners ?? []) {
+      listenerNames.add(l.name);
+      const p = byName.get(l.name);
+      const state = l.up ? (p?.connections ? 'up' : 'idle') : 'down';
+      cells.push([l.name, state, `${l.port || '-'} · ${p ? `${Number(p.connections) || 0} conn · ${Number(p.authOk) || 0}/${Number(p.authAttempts) || 0} auth` : 'no traffic yet'}${l.error ? ` · ${l.error}` : ''}`]);
+    }
+    for (const [name, p] of byName) {
+      // Seen in the log but not listening this boot: grey, and say so -
+      // the counts are historical, not live traffic.
+      if (!listenerNames.has(name)) cells.push([name, 'idle', `${Number(p.connections) || 0} conn · ${Number(p.authOk) || 0}/${Number(p.authAttempts) || 0} auth · log only`]);
+    }
+    cells.sort((a, b) => a[0].localeCompare(b[0]));
+    $('zone').replaceChildren(...(cells.length ? cells.map(([name, state, sub]) =>
+      el('div', { className: 'cell' },
+        el('div', { className: 'n0' }, el('span', { className: `dot ${state}` }), el('span', { textContent: name })),
+        el('div', { className: 'sub', textContent: sub })))
+      : [el('div', { className: 'cell muted', textContent: 'No listeners configured' })]));
+  }
+  const list = Object.entries(net?.protocols ?? {}).sort((a, b) => b[1].connections - a[1].connections || (a[0] < b[0] ? -1 : 1));
+  const top = (p, k) => (p[k]?.[0] ? `${p[k][0].name} (${p[k][0].count})` : '-');
+  // Same protocol on two listen ports (decoy public port + internal one)
+  // stays distinguishable: connections per port under the protocol name.
+  const portText = (p) => {
+    const ports = p.ports ? Object.entries(p.ports) : [];
+    return ports.length > 1 ? ports.map(([port, s]) => `${port} ×${s.connections}`).join(' · ') : '';
+  };
+  fill('netstats', list, ([name, p]) => [
+    el('td', {}, name, portText(p) ? el('br') : null, portText(p) ? el('span', { className: 'muted', textContent: portText(p) }) : null),
+    num(p.connections), num(`${p.authOk}/${p.authAttempts}`),
+    el('td', { textContent: top(p, 'topUsers') }), el('td', { textContent: top(p, 'topCredMarks') })]);
+  if ($('netsince')) $('netsince').textContent = net?.since ? `Counted since ${day(net.since)} (rebuilt from the event log on restart).` : 'Protocol counters are not available.';
+}
+
 const THEME = { cards: 'Card data', crypto: 'Crypto wallets', payroll: 'Payroll', signing: 'Signing keys', customers: 'Customer exports', network: 'Network inventory', identity: 'Directory', mail: 'Mail archive', payments: 'Payments', remote: 'Remote access', database: 'Databases' };
 const day = (ts) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 function fill(id, list, cells) {
@@ -219,6 +264,7 @@ async function refresh() {
     renderTiles(data.totals, data.whole);
     renderSessions(data);
     renderNetworks(data);
+    renderNet(data.net);
     renderLearned(data.learned);
     renderAdapt(data.adapt, data.totals.blocked);
     await networkMap.update(data, asked, get, current);
