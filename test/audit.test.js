@@ -174,6 +174,17 @@ test('builds of different jobs come at different times, and packages hardly chan
   assert.equal(packs.size, 1);
 });
 
+test('a young job lists the builds it has had, and none before the first', () => {
+  const jobs = w.compact.machines('ci').filter((d) => d.role === 'ci').flatMap(({ name }) => ask(name, '/api/json').json.jobs.map((j) => [name, j.name, j.lastBuild]));
+  assert.ok(jobs.some(([, , last]) => last < 15) && jobs.some(([, , last]) => last > 15));
+  for (const [label, job, last] of jobs) {
+    const want = Array.from({ length: Math.min(15, last) }, (_, i) => last - i), links = [...ask(label, `/job/${job}/`).body.matchAll(/href="([^"]+)">#(-?\d+)</g)];
+    assert.deepEqual(links.map((m) => Number(m[2])), want, `${label} ${job}`);
+    assert.deepEqual(ask(label, `/job/${job}/api/json`).json.builds.map((b) => b.number), want, `${label} ${job}`);
+    assert.equal(ask(label, links.at(-1)[1]).status, 200, `${label} ${job}`);
+  }
+});
+
 test('two slashes are not the home page, and the directory describes itself', async () => {
   assert.equal((await send('www', '//nothing/here', { token: null })).status, 404);
   const d = ask('sso', '/.well-known/openid-configuration').json; assert.ok(d.response_types_supported.length);

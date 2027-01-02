@@ -30,7 +30,7 @@ const see = (map, key, value) => { if (!map.has(key)) map.set(key, new Set()); m
 // Machines of one part that do the same work are copies, and count as one.
 const copyOf = (label) => { const role = w.roleOf(label); return w.compact && ['api', 'idp', 'mail', 'pay', 'vpn'].includes(role) ? w.compact.main(label, role) : label; };
 const fronts = new Map(), tokens = new Map(), cookies = new Map(), totals = new Map(), errors = new Map(), answered = new Map(), headers = new Map(), sets = new Map(), lines = new Map(), people = new Map(), systems = new Set();
-const broken = [], clashes = new Set(), twice = new Set(), uneven = new Set(), even = new Set(); let nonsense = 0, newest = 0, sent = 0;
+const broken = [], linked = new Set(), dead = [], clashes = new Set(), twice = new Set(), uneven = new Set(), even = new Set(); let nonsense = 0, newest = 0, sent = 0;
 
 function read(label, path, res) {
   const system = systemOf(label), type = res.headers['content-type'] || '';
@@ -38,6 +38,7 @@ function read(label, path, res) {
   if (/json/.test(type)) { try { json = JSON.parse(text); text = JSON.stringify(json, null, 2); } catch { broken.push(`${label}${path}: not JSON`); } }
   systems.add(system);
   if (res.status >= 500 && path !== '/debug') broken.push(`${label}${path}: ${res.status}`);
+  if (res.status === 404 && linked.has(`${label}${path}`)) dead.push(`${label}${path}`);
   if (WORDS.includes(path) && [200, 301].includes(res.status)) see(answered, path, label);
   if (path === '/no-such-thing') { if (res.status === 200) nonsense++; if (json) see(errors, Object.keys(json).join(), system); }
   const cookie = res.headers['set-cookie']?.[0].split('=')[0];
@@ -55,7 +56,7 @@ function read(label, path, res) {
     see(fronts, /^[a-z]{2,8}[_.-](?=.{20})/.exec(token)?.[0] ?? '', systemOf(of));
   }
   for (const h of hosts) if (!['sw', 'ap', 'prn'].includes(roleOf(h))) add(h, '/');
-  for (const m of text.matchAll(/(?:href="|"(?:next|href|reveal|approve)": ")(\/[^"]*)"/g)) add(label, m[1].replaceAll('&amp;', '&'));
+  for (const m of text.matchAll(/(?:href="|"(?:next|href|reveal|approve)": ")(\/[^"]*)"/g)) { const to = m[1].replaceAll('&amp;', '&'); linked.add(`${label}${to}`); add(label, to); }
 
   const list = Array.isArray(json?.items) ? json.items : [], unit = system.split('/')[0];
   if (typeof json?.total === 'number' && json.total > 50 && !path.includes('/employees')) see(totals, `${path.split('?')[0].replace(/\d+/g, 'N').replace(/[a-z]+_[a-z]+/g, '*')} = ${json.total}`, /^\/api\/databases\//.test(path) ? path.split('/')[3] : copyOf(label));
@@ -121,6 +122,7 @@ report(word && word[1].size > sites.size / 6, 'words that many hosts answer to',
 report(age > 2, 'the newest date', `${age} days old`);
 report(sayings.length, 'the same sentence on many systems', sayings.slice(0, 6).map(([s, on]) => `\n            ${on.size}x ${s}`).join(''));
 report(broken.length, 'broken answers', broken.slice(0, 4).join('; '));
+report(dead.length, 'links to a page that is not there', dead.slice(0, 4).join('; '));
 report(unlike.size, 'a status line that does not fit its page', [...unlike].join('; '));
-console.log(`\n${found} of 16 checks found something`);
+console.log(`\n${found} of 17 checks found something`);
 if (found) process.exitCode = 1;
