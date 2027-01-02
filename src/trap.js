@@ -18,6 +18,8 @@ const CRAWLERS = new RegExp([
 ].join('|'), 'i');
 const MAX_BODY = 64 * 1024;
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS']);
+// Headers for a key that are named after one product. With TRAP_COMPACT=1 no other reads them.
+const PRODUCT_KEYS = { 'x-vault-token': 'vault', 'private-token': 'git', 'x-consul-token': 'config', 'x-amz-security-token': 'store' };
 
 // Some proxies name the port as well: 192.0.2.1:4711 or [2001:db8::1]:4711.
 const withoutPort = (ip) => ip.replace(/^\[([0-9a-f:.]+)\](?::\d{1,5})?$/i, '$1').replace(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/, '$1');
@@ -105,13 +107,14 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     return [...found];
   }
 
-  function credential(req, url) {
+  function credential(req, url, role) {
     const h = req.headers, auth = h.authorization || '';
     const [scheme, value = ''] = auth.split(/\s+/);
     if (/^(bearer|token)$/i.test(scheme)) return value;
     if (/^basic$/i.test(scheme)) return Buffer.from(value, 'base64').toString('latin1').split(':').find((p) => (world.tokens ? world.isToken(p) : p.startsWith(`${cfg.tokenPrefix}_`))) || '';
     if (auth && !value && world.isToken(scheme)) return scheme;
-    return h['x-api-key'] || h['x-auth-token'] || h['x-access-token'] || h['x-vault-token'] || h['private-token'] || h['x-consul-token'] || h['x-amz-security-token'] || url.searchParams.get('token') || url.searchParams.get('private_token') || url.searchParams.get('access_token') || '';
+    const named = Object.keys(PRODUCT_KEYS).find((k) => h[k] && (!world.vary || PRODUCT_KEYS[k] === role));
+    return h['x-api-key'] || h['x-auth-token'] || h['x-access-token'] || (named && h[named]) || url.searchParams.get('token') || url.searchParams.get('private_token') || url.searchParams.get('access_token') || '';
   }
 
   // Reads the body, up to a limit. It is checked for attack patterns and dropped,
@@ -163,7 +166,7 @@ export function createTrap({ cfg, world, handle, telemetry, capture, adapt, fire
     else if (!v && !METHODS.has(req.method)) out = { status: 405, type: 'application/json', body: `${JSON.stringify({ error: 'method_not_allowed', request_id: requestId })}\n`, headers: { Allow: 'GET, HEAD, POST, OPTIONS' } };
     else {
       techniques = [...new Set([...searched(), ...headerAttacks(req.headers), ...sidesteps(req.headers)])];
-      const token = credential(req, url);
+      const token = credential(req, url, host.role);
       issuer = world.checkCred(host.label, token, started);
       const ctx = { host, path, q: url.searchParams, method: req.method, sid, auth: !!issuer, requestId, now: started, reveals: [], body: sent, type: req.headers['content-type'], authorization: req.headers.authorization };
       adapt.enter(host.label, started, telemetry.logFull);
