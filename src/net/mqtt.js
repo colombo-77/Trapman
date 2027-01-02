@@ -321,11 +321,11 @@ const mqtt = {
           reply: packet(0x20, Buffer.from([0x00, 0x00])), // CONNACK: no session, accepted
           event: {
             method: 'CONNECT', cmd: 'connect', status: 200, outcome: 'ok', result: 'accepted',
-            clientId: s.clientId, protocolName: cleanOneLine(protocolName, 32), protocolLevel,
+            clientId: censorText(s.clientId, 128), protocolName: cleanOneLine(protocolName, 32), protocolLevel,
             keepalive, cleanSession,
             ...(username !== null ? { user: censorText(username, 80), auth: true } : {}),
             ...(passwordBuf !== null ? { credMark: passMark(passwordBuf.toString('utf8')), passwordLen: passwordBuf.length } : {}),
-            ...(willFlag ? { will: true, willTopic: cleanCtrl(willTopic, 256), willQos, willRetain, willPayloadLen, willPayloadHash } : {}),
+            ...(willFlag ? { will: true, willTopic: censorText(cleanCtrl(willTopic, 256), 256), willQos, willRetain, willPayloadLen, willPayloadHash } : {}),
           },
         };
       }
@@ -459,7 +459,7 @@ const mqtt = {
           s.disconnectSeen = true; // queued pipelined packets after this must not be processed
           return {
             close: true,
-            event: { method: 'CMD', cmd: 'disconnect', status: 200, outcome: 'ok', ...(s.clientId ? { clientId: s.clientId } : {}) },
+            event: { method: 'CMD', cmd: 'disconnect', status: 200, outcome: 'ok', ...(s.clientId ? { clientId: censorText(s.clientId, 128) } : {}) },
           };
         default:
           // 0/15 reserved, 2 CONNACK and 13 PINGRESP are server-to-client only.
@@ -540,7 +540,7 @@ const mqtt = {
           emitFn(baseEvent('/mqtt/packet', {
             durationMs: Date.now() - startedAt, bytesIn: s.bytesIn, bytesOut: s.bytesOut, bytes: s.bytesOut,
             cmd: null, status: 408, outcome: 'timeout', result: 'timeout',
-            ...(s.clientId ? { clientId: s.clientId } : {}),
+            ...(s.clientId ? { clientId: censorText(s.clientId, 128) } : {}),
           }));
           try { socket.destroy(); } catch { /* gone */ }
         }, ms);
@@ -551,7 +551,7 @@ const mqtt = {
         emitFn(baseEvent(path, {
           durationMs: Date.now() - startedAt,
           bytesIn: s.bytesIn, bytesOut: s.bytesOut, bytes: s.bytesOut,
-          ...(s.clientId && !fields.clientId ? { clientId: s.clientId } : {}),
+          ...(s.clientId && !fields.clientId ? { clientId: censorText(s.clientId, 128) } : {}),
           ...fields,
         }));
         if (fields.cmd === 'publish') {
