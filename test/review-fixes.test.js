@@ -107,3 +107,10 @@ test('dashboard cookie check finds a valid cookie among duplicates and whitespac
   assert.equal(access.allows(null, now), false);
   assert.equal(access.allows(123, now), false);
 });
+test('without TRAP_PUBLIC_PORT, a listening port of 80 or 443 gives the default port of the scheme', () => {
+  const at = (env) => makeWorld(makeSeed(SECRET), loadConfig(env)).url('www');
+  assert.ok(!/:\d+$/.test(at({ TRAP_SCHEME: 'https', TRAP_PORT: '80' })), 'https with TRAP_PORT=80 has no port');
+  assert.ok(!/:\d+$/.test(at({ TRAP_SCHEME: 'http', TRAP_PORT: '443' })), 'http with TRAP_PORT=443 has no port');
+  assert.ok(at({ TRAP_SCHEME: 'https', TRAP_PORT: '8443' }).endsWith(':8443'), 'another port is kept');
+  assert.ok(at({ TRAP_SCHEME: 'https', TRAP_PORT: '80', TRAP_PUBLIC_PORT: '80' }).endsWith(':80'), 'an explicit public port is kept');
+});

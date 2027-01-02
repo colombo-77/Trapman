@@ -58,7 +58,7 @@ export function loadConfig(env = process.env) {
     company, tokenPrefix, profile, portal, languages,
     dataDir, port, domain, scheme, epoch,
     host: env.TRAP_HOST || '127.0.0.1',
-    publicPort: number(env, 'TRAP_PUBLIC_PORT', port, 0, 65535, true),
+    publicPort: number(env, 'TRAP_PUBLIC_PORT', port === 80 || port === 443 ? (scheme === 'https' ? 443 : 80) : port, 0, 65535, true),
     dashHost: env.DASH_HOST || '127.0.0.1', dashPort: number(env, 'DASH_PORT', 9091, 0, 65535, true),
     trustProxy: env.TRAP_TRUST_PROXY === '1',
     allow: allowed(env.TRAP_ALLOW || ''),
