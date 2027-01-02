@@ -315,7 +315,7 @@ class Session {
     const ev = {
       ts: Date.now(), rid: this.rid, sid: this.sid, ip: this.ipKey,
       proto: 'ssh', host: 'ssh', ua: cleanText(this.clientVersion, 120),
-      ...(this.clientVersion ? { client_version: cleanText(this.clientVersion, 120) } : {}),
+      ...(this.clientVersion ? { client_version: censorText(this.L, cleanText(this.clientVersion, 120)) } : {}),
       ...fields,
     };
     const { ctx } = this.L;
@@ -532,8 +532,15 @@ class Session {
   touchIdle() {
     if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
     if (this.closed || this.closing) return;
-    const ms = this.authed ? this.L.postAuthIdleMs : this.L.preAuthIdleMs;
+    let ms = this.authed ? this.L.postAuthIdleMs : this.L.preAuthIdleMs;
     if (!ms || ms <= 0) return;
+    if (!this.authed && this.L.preAuthMaxMs > 0) {
+      // Sliding idle alone lets a 1-byte/s drip hold a pre-auth session
+      // forever; cap total pre-auth lifetime absolutely.
+      const remaining = this.startedAt + this.L.preAuthMaxMs - Date.now();
+      if (remaining <= 0) { this.fail('disconnect:preauth-timeout', 1, '', { silent: true }); return; }
+      ms = Math.min(ms, remaining);
+    }
     this.idleTimer = setTimeout(() => this.fail('disconnect:idle-timeout', 1, '', { silent: true }), ms);
     this.idleTimer.unref?.();
   }
@@ -594,7 +601,7 @@ class Session {
     const vt = this.L.versionTimeoutMs;
     if (vt > 0) {
       this.versionTimer = setTimeout(() => {
-        if (!this.versionDone) { this.emit({ method: 'PROBE', path: '/ssh/version', status: 408, probe: cleanText(this.preBuf.toString('latin1'), 120) }); this.fail('disconnect:version-timeout', 1, '', { silent: true }); }
+        if (!this.versionDone) { this.emit({ method: 'PROBE', path: '/ssh/version', status: 408, probe: censorText(this.L, cleanText(this.preBuf.toString('latin1'), 120)) }); this.fail('disconnect:version-timeout', 1, '', { silent: true }); }
       }, vt);
       this.versionTimer.unref?.();
     }
@@ -644,14 +651,14 @@ class Session {
         this.clientVersion = cleanText(text, 255);
         this.versionDone = true;
         if (this.versionTimer) { clearTimeout(this.versionTimer); this.versionTimer = null; }
-        this.emit({ method: 'VERSION', path: '/ssh/version', status: 0, client_version: this.clientVersion });
+        this.emit({ method: 'VERSION', path: '/ssh/version', status: 0, client_version: censorText(this.L, this.clientVersion) });
         if (this.preBuf.length) {
           this.inBuf = Buffer.from(this.preBuf); this.preBuf = Buffer.alloc(0);
           this.scheduleDrain();
         }
         return;
       }
-      this.emit({ method: 'PROBE', path: '/ssh/version', status: 400, probe: cleanText(text, 120) });
+      this.emit({ method: 'PROBE', path: '/ssh/version', status: 400, probe: censorText(this.L, cleanText(text, 120)) });
       this.fail('disconnect:garbage-banner', 2, '', { silent: true });
       return;
     }
@@ -956,7 +963,7 @@ class Session {
         if (hasSig) { const sig = r.string(MAX_BLOB); sigLen = sig.length; }
       } catch (e) {
         this.emit({ method: 'AUTH', path: '/ssh/auth', status: 400, auth_method: 'publickey', result: 'malformed', user: censorText(this.L, user, true), error: cleanText(e.code || 'malformed', 60) });
-        this.authFailure(method, { ...base, result: 'malformed' });
+        this.countFailedAttempt(user, method, { result: 'malformed' }); // counts toward maxAuthTries like any other failure
         return;
       }
       const fp = fingerprintOfBlob(blob);
@@ -978,7 +985,7 @@ class Session {
       await this.failAttempt(user, method, { pubkey_algo: algo, pubkey_fp_mark: fpMark, sig_len: sigLen });
       return;
     }
-    this.authFailure(method, { ...base, result: 'unknown-method' });
+    this.countFailedAttempt(user, method, { result: 'unknown-method' });
   }
 
   async onInfoResponse(r) {
@@ -1013,7 +1020,7 @@ class Session {
       this.emit({ method: 'GLOBAL', path: '/ssh/global', status: 200, request: type });
       return;
     }
-    this.emit({ method: 'GLOBAL', path: '/ssh/global', status: 400, request: type, ...(target ? { forward_target: cleanText(target, 160) } : {}) });
+    this.emit({ method: 'GLOBAL', path: '/ssh/global', status: 400, request: type, ...(target ? { forward_target: censorText(this.L, cleanText(target, 160)) } : {}) });
     if (wantReply && !this.closing) { const w = new Writer(); w.byte(82); this.sendMsg(w); }
   }
 
@@ -1086,9 +1093,9 @@ class Session {
         const h = cleanText(r.text(300), 120); const p = r.uint32();
         const oh = cleanText(r.text(300), 60); const op = r.uint32();
         target = `${h}:${p}`;
-        this.emit({ method: 'FORWARD', path: '/ssh/forward', status: 403, channel_type: type, forward_target: target, forward_from: `${oh}:${op}` });
+        this.emit({ method: 'FORWARD', path: '/ssh/forward', status: 403, channel_type: type, forward_target: censorText(this.L, target), forward_from: censorText(this.L, `${oh}:${op}`) });
       } catch { /* malformed forward still refused below */ }
-      failure(1, 'administratively prohibited', target ? { forward_target: target } : {});
+      failure(1, 'administratively prohibited', target ? { forward_target: censorText(this.L, target) } : {});
       return;
     }
     if (type !== 'session') { failure(1, 'administratively prohibited'); return; }
@@ -1402,7 +1409,7 @@ class Session {
         if (r.remaining() >= 4) r.string(8192);
         ch.pty = true;
         this.replyChannelRequest(ch, true, wantReply);
-        this.emit({ method: 'PTY', path: '/ssh/channel', status: 200, pty_term: ch.term, pty_cols: ch.cols, pty_rows: ch.rows });
+        this.emit({ method: 'PTY', path: '/ssh/channel', status: 200, pty_term: censorText(this.L, ch.term), pty_cols: ch.cols, pty_rows: ch.rows });
         return;
       }
       case 'window-change': {
@@ -1413,9 +1420,9 @@ class Session {
       case 'env': {
         const name = cleanText(r.text(200), 100);
         const value = cleanText(r.text(4096), 1000);
-        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) ch.env[name] = value;
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && (name in ch.env || Object.keys(ch.env).length < 32)) ch.env[name] = value;
         if (wantReply) this.replyChannelRequest(ch, true, true);
-        this.emit({ method: 'ENV', path: '/ssh/channel', status: 200, env_name: name });
+        this.emit({ method: 'ENV', path: '/ssh/channel', status: 200, env_name: censorText(this.L, name) });
         return;
       }
       case 'signal': {
@@ -1550,13 +1557,14 @@ const ssh = {
       cfg.sshMaxAuthTries, cfg.maxAuthTries, cfg.net?.sshMaxAuthTries, ctx.maxAuthTries, envTries, 6) ?? 6)));
     const versionTimeoutMs = numKnob(cfg.sshVersionTimeoutMs, cfg.versionTimeoutMs, 10000) ?? 10000;
     const preAuthIdleMs = numKnob(cfg.sshPreAuthIdleMs, cfg.preAuthIdleMs, cfg.net?.idleMs, cfg.idleMs, 60000) ?? 60000;
+    const preAuthMaxMs = numKnob(cfg.sshPreAuthMaxMs, cfg.preAuthMaxMs, preAuthIdleMs * 3) ?? preAuthIdleMs * 3;
     const postAuthIdleMs = numKnob(cfg.sshPostAuthIdleMs, cfg.postAuthIdleMs, 120000) ?? 120000;
     const drainMs = numKnob(cfg.net?.drainMs, cfg.drainMs, ctx.drainMs, 5000) ?? 5000;
     const maxSessions = Math.floor(numKnob(cfg.sshMaxSessions, cfg.maxSessions, cfg.maxActive, 300) ?? 300);
     const maxPerIp = Math.max(1, Math.floor(numKnob(cfg.sshMaxPerIp, cfg.maxPerIp, 16) ?? 16));
     const L = {
       ctx, cfg, world, secret, hostKey, decoy,
-      maxAuthTries, versionTimeoutMs, preAuthIdleMs, postAuthIdleMs,
+      maxAuthTries, versionTimeoutMs, preAuthIdleMs, preAuthMaxMs, postAuthIdleMs,
       hostname: shellHostname({ world }),
       fastDelay: cfg.delayMs === 0,
       sessions: new Set(),
