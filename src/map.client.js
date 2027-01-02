@@ -239,13 +239,18 @@ const networkMap = (() => {
     const tied = new Set(o.operators.flatMap((x) => x.sids));
     const list = [...o.operators.map((x) => ({ sids: x.sids, depth: x.depth, requests: x.requests, name: `One operator, ${x.sids.length} addresses` })),
       ...o.sessions.filter((s) => !tied.has(s.sid) && s.visited).map((s) => ({ sids: [s.sid], depth: s.depth, requests: s.requests, name: address(s.ip) }))]
-      .sort((a, b) => b.depth - a.depth || b.requests - a.requests).slice(0, 50);
-    const now = list.find((x) => x.sids.includes(who)), box = $('mapwho');
+      .sort((a, b) => b.depth - a.depth || b.requests - a.requests);
+    // A watch link can point outside the overview's most recent 200 sessions.
+    // Fetch that session directly instead of silently showing another visitor.
+    const now = who && (list.find((x) => x.sids.includes(who)) ?? { sids: [who], name: 'Session ' + who });
+    if (list.length > 50) list.length = 50;
+    if (now && !list.includes(now)) list.push(now);
+    const box = $('mapwho');
     if (document.activeElement !== box) {
-      box.replaceChildren(el('option', { value: '', textContent: 'Deepest visitor' }), ...list.map((x) => el('option', { value: x === now ? who : x.sids[0], textContent: `${x.name}, level ${x.depth}` })));
+      box.replaceChildren(el('option', { value: '', textContent: 'Deepest visitor' }), ...list.map((x) => el('option', { value: x === now ? who : x.sids[0], textContent: x.depth === undefined ? x.name : `${x.name}, level ${x.depth}` })));
       box.value = now ? who : '';
     }
-    return (now ?? list[0])?.sids;
+    return (now || list[0])?.sids;
   }
   async function update(o, run, get, current) {
     if (!ready) setup();
@@ -260,5 +265,5 @@ const networkMap = (() => {
     data = got;
     apply(!same);
   }
-  return { update };
+  return { update, follow(sid) { who = sid; } };
 })();

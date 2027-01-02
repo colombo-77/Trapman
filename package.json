@@ -9,7 +9,9 @@
   "scripts": {
     "start": "node src/main.js",
     "token": "node src/token.js",
+    "notify": "node scripts/notify.js",
     "test": "node --test test/*.test.js",
+    "test:admin": "node --test test/admin.test.js test/watchdog.test.js test/config.test.js test/dashboard-refresh.test.js",
     "sim": "node scripts/sim.js",
     "suspect": "node scripts/suspect.js"
   }

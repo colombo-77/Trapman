@@ -68,7 +68,7 @@ systemctl stop trapman
 mv "$APP/data" "$OLD"
 cp -p "$ENV" "$OLD/trapman.env"
 install -d -o trapman -g trapman -m 700 "$APP/data"
-for f in ip2asn-combined.tsv.gz dashboard-token; do [ ! -f "$OLD/$f" ] || cp -p "$OLD/$f" "$APP/data/"; done
+for f in ip2asn-combined.tsv.gz dashboard-token settings.json; do [ ! -f "$OLD/$f" ] || cp -p "$OLD/$f" "$APP/data/"; done
 # The newest date in the maze is today, as on a new server.
 sed -i -e "s/^TRAP_COMPANY=.*/TRAP_COMPANY=\"$new_company\"/" -e "s/^TRAP_TOKEN_PREFIX=.*/TRAP_TOKEN_PREFIX=$new_prefix/" -e "s/^TRAP_EPOCH=.*/TRAP_EPOCH=$(date -u +%F)/" "$ENV"
 systemctl start trapman

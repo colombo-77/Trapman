@@ -496,7 +496,9 @@ export class Telemetry {
   record(of) {
     // Read back from the line: a piece of a request would keep all of it in memory.
     const line = `${JSON.stringify(of)}\n`, ev = JSON.parse(line);
+    const previous = this.sessions.get(ev.sid)?.last;
     this.apply(ev);
+    this.onVisit?.(ev, this.sessions.get(ev.sid), previous);
     this.missed?.push(ev);
     if (!this.append(line)) this.gaps = true;
   }
