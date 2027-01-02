@@ -10,7 +10,10 @@ export function makeCookie(world) {
   const { hex, same } = world, name = `${world.brand()}_sid`, form = new RegExp(`(?:^|;\\s*)${name}=([0-9a-f]{12})([0-9a-f]{8})([0-9a-f]{20})(?:;|$)`);
   const flip = (value, salt) => ((parseInt(value, 16) ^ parseInt(hex(8, 'cookie-mask', salt), 16)) >>> 0).toString(16).padStart(8, '0');
   return {
-    mine: (pair) => pair.startsWith(`${name}=`),
+    mine: (pair) => {
+      const m = form.exec(`; ${pair}`);
+      return !!m && same(m[3], hex(20, 'cookie', m[1], m[2]));
+    },
     issue(sid) {
       const salt = randomBytes(6).toString('hex'), body = flip(sid, salt);
       return `${name}=${salt}${body}${hex(20, 'cookie', salt, body)}; Path=/; HttpOnly; SameSite=Lax`;

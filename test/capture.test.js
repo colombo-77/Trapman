@@ -99,8 +99,9 @@ test('secrets behind escapes, in JSON inside JSON and in nested addresses are hi
   assert.match(c.text(`Bearer ${J}`), /^Bearer eyJ\w+\.\[hidden:\w{10}\]$/); assert.match(c.text('x Bearer zzTOP0123456789a'), /^x Bearer \[hidden:\w{10}\]$/);
   assert.equal(c.raw('Cookie: password=zzTOP; sid=a'), `Cookie: password=${c.header('password', 'zzTOP')}; sid=${c.header('password', 'a')}`);
   assert.match(c.text(`token=${J}`), /^token=eyJ\w+\.\[hidden:\w{10}\]$/);
-  for (const name of ['apikey', 'x-apikey', 'x-auth-key', 'x-functions-key']) assert.match(c.header(name, K), /^\[hidden:\w{10}\]$/);
+  for (const name of ['apikey', 'x-apikey', 'x-auth-key', 'x-functions-key', 'x_api_key', 'private_key', 'x_access_key']) assert.match(c.header(name, K), /^\[hidden:\w{10}\]$/);
   assert.doesNotMatch(c.raw('GET / HTTP/9\r\nCookie: sid=zzTOP\r\nAuthorization: Basic Ym9iOnA=\r\nX-Api-Key: zzTOP\r\n\r\n'), /zzTOP|Ym9i/);
+  assert.doesNotMatch(c.raw(' MALFORMED\r\n Cookie: sid=zzTOP\r\n X_Api_Key: zzTOPzz\r\n\r\n'), /zzTOP/);
 }));
 
 test('a parameter or a port next to an address stays', () => each((c) => {
@@ -117,6 +118,15 @@ test('a parameter or a port next to an address stays', () => each((c) => {
   assert.equal(plain('4111 1111 1111 1111 and DE89 3704 0044 0532 0130 00'), '* and *');
   assert.doesNotMatch(c.text(`-----BEGIN PGP PRIVATE KEY BLOCK-----\n${fill(64)}\n-----END PGP PRIVATE KEY BLOCK-----`), /aB3d/);
   assert.equal(c.header('from', 'bot@search.example'), 'bot@search.example');
+}));
+
+test('only a valid cookie of the maze stays in plain text', () => each((c, world) => {
+  const forged = `${world.brand()}_sid=zzTOP0123456789abcd`;
+  assert.match(c.header('cookie', forged), /^[^=]+=\[hidden:\w{10}\]$/);
+  if (world.tokens) {
+    const real = world.tokens.issue('www', '0123abcd').split(';')[0];
+    assert.equal(c.header('cookie', real), real);
+  }
 }));
 
 test('one secret has one mark, and a mark is never hidden again', () => each((c, world) => {
