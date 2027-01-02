@@ -13,7 +13,7 @@ const port = await new Promise((r) => { const s = createServer().listen(0, '127.
 const cfg = loadConfig({ ...process.env, TRAP_PORT: String(port), TRAP_PUBLIC_PORT: String(port), TRAP_SCHEME: 'http', DASH_PORT: '0', TRAP_DELAY_MS: '0', TRAP_RATE: '10000', TRAP_BURST: '100000', TRAP_TRUST_PROXY: '1', TRAP_ALLOW: '', TRAP_CAPTURE: '' });
 const app = await startApp(cfg, secret, { persist: false }), w = app.world, sid = w.hex(8, 'sid', IP);
 
-const START = { api: ['/v1/documents?owner_id=1', '/v1/integrations', '/v1/users/7'], git: ['/explore'], ci: ['/', '/api/json'], store: ['/'], metrics: ['/api/annotations', '/api/datasources'], config: ['/v1/kv/', '/v1/catalog/services'], vault: ['/', '/v1/audit'], net: ['/api/devices'], idp: ['/api/users', '/api/service-accounts'], mail: ['/api/mailboxes', '/api/mailboxes/7'], pay: ['/v1/payouts'], vpn: ['/api/profiles'], db: ['/api/databases'], app: ['/api/upstreams'] };
+const START = { api: ['/v1/documents?owner_id=1', '/v1/integrations', '/v1/users/7', `/v1/${w.profile.item}s`], git: ['/explore'], ci: ['/', '/api/json'], store: ['/'], metrics: ['/api/annotations', '/api/datasources'], config: ['/v1/kv/', '/v1/catalog/services'], vault: ['/', '/v1/audit'], net: ['/api/devices'], idp: ['/api/users', '/api/service-accounts'], mail: ['/api/mailboxes', '/api/mailboxes/7'], pay: ['/v1/payouts'], vpn: ['/api/profiles'], db: ['/api/databases'], app: ['/api/upstreams'] };
 // Words that a scanner tries. A few hosts may have them, not most.
 const WORDS = ['/logs/', '/admin', '/backup/', '/internal', '/status', '/reports', '/export', '/config', '/debug/', '/api/v2'];
 const PROBE = [...WORDS, '/', '/version', '/health', '/package.json', '/metrics', '/debug', '/no-such-thing'];
@@ -30,7 +30,7 @@ const see = (map, key, value) => { if (!map.has(key)) map.set(key, new Set()); m
 // Machines of one part that do the same work are copies, and count as one.
 const copyOf = (label) => { const role = w.roleOf(label); return w.compact && ['api', 'idp', 'mail', 'pay', 'vpn'].includes(role) ? w.compact.main(label, role) : label; };
 const fronts = new Map(), tokens = new Map(), cookies = new Map(), totals = new Map(), errors = new Map(), answered = new Map(), headers = new Map(), sets = new Map(), lines = new Map(), people = new Map(), systems = new Set();
-const broken = [], clashes = new Set(), twice = new Set(), uneven = new Set(), even = new Set(); let nonsense = 0, newest = 0, sent = 0;
+const broken = [], long = new Map(), clashes = new Set(), twice = new Set(), uneven = new Set(), even = new Set(); let nonsense = 0, newest = 0, sent = 0;
 
 function read(label, path, res) {
   const system = systemOf(label), type = res.headers['content-type'] || '';
@@ -57,8 +57,9 @@ function read(label, path, res) {
   for (const h of hosts) if (!['sw', 'ap', 'prn'].includes(roleOf(h))) add(h, '/');
   for (const m of text.matchAll(/(?:href="|"(?:next|href|reveal|approve)": ")(\/[^"]*)"/g)) add(label, m[1].replaceAll('&amp;', '&'));
 
-  const list = Array.isArray(json?.items) ? json.items : [], unit = system.split('/')[0];
-  if (typeof json?.total === 'number' && json.total > 50 && !path.includes('/employees')) see(totals, `${path.split('?')[0].replace(/\d+/g, 'N').replace(/[a-z]+_[a-z]+/g, '*')} = ${json.total}`, /^\/api\/databases\//.test(path) ? path.split('/')[3] : copyOf(label));
+  const list = Array.isArray(json?.items) ? json.items : [], unit = system.split('/')[0], kind = path.split('?')[0].replace(/\d+/g, 'N').replace(/[a-z]+_[a-z]+/g, '*');
+  if (typeof json?.total === 'number' && json.total > 50 && !path.includes('/employees')) see(totals, `${kind} = ${json.total}`, /^\/api\/databases\//.test(path) ? path.split('/')[3] : copyOf(label));
+  if (json?.total && json.next && list.length && !long.has(kind)) long.set(kind, { label, next: json.next, pages: Math.ceil(json.total / list.length), size: list.length });
   // Person number n, on every system that numbers people.
   const staff = /^\/(api|v1)\/(users|mailboxes)(\?|$|\/\d+$)/.test(path) ? (list.length ? list : json?.email ? [json] : []) : [], mails = new Map();
   for (const p of staff) {
@@ -80,12 +81,14 @@ function read(label, path, res) {
   for (const s of text.split(/[\n]|(?<=[.:?]) /)) if (s.split(' ').length > 7 && !/[<{]/.test(s)) see(lines, s.replace(HOST, 'H').replace(/\d+/g, 'N').trim().slice(0, 100), system);
 }
 
-for (const label of ['api', 'git', 'ci', 'store', 'metrics', 'config', 'netbox', 'sso', 'mail', 'pay', 'vpn', 'db']) add(label, '/');
+const ask = (label, path, headers = { authorization: `Bearer ${w.cred(label, sid)}` }) => { sent++; return request(`http://${w.hostName(label)}:${port}${path}`, { port, headers: { 'x-forwarded-for': IP, ...headers } }); };
+const FIRST = ['api', 'git', 'ci', 'store', 'metrics', 'config', 'netbox', 'sso', 'mail', 'pay', 'vpn', 'db'];
+for (const label of FIRST) add(label, '/');
 while (sent < max && order.length) {
   const label = order.shift(), site = sites.get(label);
   for (let i = 0; i < 8 && site.todo.length && sent < max; i++) {
-    const path = site.todo.shift(); sent++;
-    read(label, path, await request(`http://${w.hostName(label)}:${port}${path}`, { port, headers: { 'x-forwarded-for': IP, authorization: `Bearer ${w.cred(label, sid)}` } }));
+    const path = site.todo.shift();
+    read(label, path, await ask(label, path));
   }
   if (site.todo.length) order.push(label);
 }
@@ -95,6 +98,22 @@ for (const [label, method, size] of [['www', 'PUT', 0], ['www', 'DELETE', 0], ['
   const r = await request(`http://${label}.${cfg.domain}:${port}/`, { port, method, headers: { 'x-forwarded-for': IP }, body: 'x'.repeat(size) }).catch(() => null), title = r && /<title>(\d{3} [^<]*)<\/title>/.exec(r.text)?.[1];
   sent++;
   if (title && /<center>nginx<\/center>/.test(r.text) && title !== `${r.status} ${r.says}`) unlike.add(`"${r.status} ${r.says}" above "${title}"`);
+}
+// A header for a key that is named after one product: the others have never heard of it.
+const KEYS = { 'x-vault-token': 'vault', 'private-token': 'git', 'x-consul-token': 'config', 'x-amz-security-token': 'store' }, strange = [];
+for (const label of FIRST) {
+  const path = START[roleOf(label)].at(-1);
+  // A page that is open to everybody says nothing.
+  if ((await ask(label, path, {})).status === 200) continue;
+  for (const [name, role] of Object.entries(KEYS)) if (role !== roleOf(label) && (await ask(label, path, { [name]: w.cred(label, sid) })).status === 200) strange.push(`${name} opens ${label}`);
+}
+// By the total this is the last page. A new entry may come meanwhile: then there is a next one.
+const short = [];
+for (const { label, next, pages, size } of long.values()) {
+  const path = next.replace(/page=\d+/, `page=${pages}`), { text } = await ask(label, path);
+  let last; try { last = JSON.parse(text); } catch { broken.push(`${label}${path}: not JSON`); continue; }
+  const end = (last.page - 1) * size + (last.items?.length ?? 0);
+  if (!last.next && end !== last.total) short.push(`${next.split('?')[0]} says ${last.total} and ends at ${end}`);
 }
 await app.close();
 
@@ -122,5 +141,7 @@ report(age > 2, 'the newest date', `${age} days old`);
 report(sayings.length, 'the same sentence on many systems', sayings.slice(0, 6).map(([s, on]) => `\n            ${on.size}x ${s}`).join(''));
 report(broken.length, 'broken answers', broken.slice(0, 4).join('; '));
 report(unlike.size, 'a status line that does not fit its page', [...unlike].join('; '));
-console.log(`\n${found} of 16 checks found something`);
+report(strange.length, 'a key in the header of another product', strange.length ? `${strange.length} times, ${strange.slice(0, 3).join('; ')}` : '');
+report(short.length, 'lists that end before their total', short.slice(0, 4).join('; ') || `none of ${long.size}`);
+console.log(`\n${found} of 18 checks found something`);
 if (found) process.exitCode = 1;
