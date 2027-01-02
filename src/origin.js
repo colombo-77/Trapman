@@ -14,9 +14,15 @@ for (const [net, bits] of [['fc00::', 7], ['fe80::', 10]]) lan.addSubnet(net, bi
 
 const v4 = (ip) => ip.split('.').reduce((n, p) => n * 256 + Number(p), 0);
 // The upper half of an IPv6 address, which is all that a session keeps.
+const expand = (groups) => {
+  const last = groups.at(-1);
+  if (!last || !last.includes('.')) return groups;
+  const o = last.split('.').map(Number);
+  return [...groups.slice(0, -1), ((o[0] << 8) | o[1]).toString(16), ((o[2] << 8) | o[3]).toString(16)];
+};
 export function upper64(ip) {
   const [head, tail] = ip.split('::');
-  const a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  const a = head ? expand(head.split(':')) : [], b = tail ? expand(tail.split(':')) : [];
   const full = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
   return full.slice(0, 4).reduce((n, g) => (n << 16n) | BigInt(`0x${g || 0}`), 0n);
 }
@@ -28,20 +34,22 @@ export class Origins {
   async load(file) {
     if (!existsSync(file)) return false;
     const raw = createReadStream(file), input = file.endsWith('.gz') ? raw.pipe(createGunzip()) : raw;
-    const s4 = [], e4 = [], i4 = [], s6 = [], e6 = [], i6 = [], index = new Map();
+    const s4 = [], e4 = [], i4 = [], s6 = [], e6 = [], i6 = [], info = [], index = new Map();
     const failed = new Promise((_, reject) => { raw.on('error', reject); input.on('error', reject); });
     const read = (async () => {
       for await (const line of createInterface({ input })) {
-        const [start, end, asn, country, name] = line.split('\t');
+        const [start, end, asn, country, name] = line.replace(/\r$/, '').split('\t');
         if (!name || asn === '0') continue;
-        let id = index.get(asn + country);
-        if (id === undefined) { index.set(asn + country, id = this.info.length); this.info.push({ asn: Number(asn), country: /^[A-Z]{2}$/.test(country) ? country : null, network: name.slice(0, 100) }); }
+        const key = `${asn}\t${country}`;
+        let id = index.get(key);
+        if (id === undefined) { index.set(key, id = info.length); info.push({ asn: Number(asn), country: /^[A-Z]{2}$/.test(country) ? country : null, network: name.slice(0, 100) }); }
         if (isIP(start) === 4 && isIP(end) === 4) { s4.push(v4(start)); e4.push(v4(end)); i4.push(id); }
         else if (isIP(start) === 6 && isIP(end) === 6) { s6.push(upper64(start)); e6.push(upper64(end)); i6.push(id); }
       }
     })();
     await Promise.race([read, failed]);
     if (!s4.length && !s6.length) throw new Error(`${file} holds no address ranges`);
+    this.info = info;
     this.v4 = { start: Uint32Array.from(s4), end: Uint32Array.from(e4), id: Uint32Array.from(i4) };
     this.v6 = { start: BigUint64Array.from(s6), end: BigUint64Array.from(e6), id: Uint32Array.from(i6) };
     this.loaded = true;
