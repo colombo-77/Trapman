@@ -2260,14 +2260,14 @@ async function start(ctx = {}) {
         event: 'mysql.auth', method: 'AUTH', path: '/mysql/auth', status: authOk ? 200 : 401, auth: authOk,
         user: censorText(session.user, 80), credMark: session.credMark, action: 'password', result,
         plugin: pluginUsed, switchUsed: Boolean(switched), usingPassword: offeredLen > 0,
-        requestedDb: session.requestedDb || null, dbKnown: session.dbKnown, attrs: attrsSubset,
+        requestedDb: session.requestedDb ? censorText(session.requestedDb, 80) : null, dbKnown: session.dbKnown, attrs: attrsSubset,
       });
       safeCapture({
         ts: Date.now(), rid: randomUUID(), sid: session.sid, ip: session.peerIp, port: actualPortRef.port,
-        conn: threadId, proto: 'mysql', kind: 'auth', user: session.user, plugin: pluginUsed,
+        conn: threadId, proto: 'mysql', kind: 'auth', user: censorText(session.user, 80), plugin: pluginUsed,
         salt: session.salt.toString('hex'),
         authResponse: session.firstScramble ? session.firstScramble.toString('hex') : '',
-        credMark: session.credMark, result, requestedDb: session.requestedDb || null, attrs: session.attrs,
+        credMark: session.credMark, result, requestedDb: session.requestedDb ? censorText(session.requestedDb, 80) : null, attrs: session.attrs,
       });
     }
     async function verifyAndFinish(info, account, pluginUsed, switched) {
@@ -2453,7 +2453,7 @@ async function start(ctx = {}) {
         });
         safeCapture({
           ts: Date.now(), rid: randomUUID(), sid: session.sid, ip: session.peerIp, port: actualPortRef.port,
-          conn: threadId, proto: 'mysql', kind: 'query', user: session.user, db: session.db, sql: stmts[i].slice(0, 4096),
+          conn: threadId, proto: 'mysql', kind: 'query', user: censorText(session.user, 80), db: session.db, sql: censorText(stmts[i], 4096),
         });
         if (res.delayMs) await sleep(Math.min(Math.max(res.delayMs, 0), 5000));
         if (session.dead || session.closing) return;
@@ -2479,8 +2479,8 @@ async function start(ctx = {}) {
       cmdEvent('stmt_prepare', { sql: censorText(normalized, 512), stmtId: id, numParams, numColumns });
       safeCapture({
         ts: Date.now(), rid: randomUUID(), sid: session.sid, ip: session.peerIp, port: actualPortRef.port,
-        conn: threadId, proto: 'mysql', kind: 'command', action: 'stmt_prepare', user: session.user,
-        db: session.db, sql: normalized.slice(0, 4096), stmtId: id,
+        conn: threadId, proto: 'mysql', kind: 'command', action: 'stmt_prepare', user: censorText(session.user, 80),
+        db: session.db, sql: censorText(normalized, 4096), stmtId: id,
       });
       const head = Buffer.alloc(12);
       head.writeUInt32LE(id >>> 0, 1);
